@@ -38,9 +38,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         setTosses(tossData || []);
         setGames(gamesData || []);
         setTeams(teamsData || []);
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.error('Error fetching data:', err);
-        setError(err.message);
+        setError(err instanceof Error ? err.message : 'Failed to load data');
       } finally {
         setLoading(false);
       }

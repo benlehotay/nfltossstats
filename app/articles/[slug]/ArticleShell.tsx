@@ -1,14 +1,5 @@
 import Link from 'next/link';
 
-const ALL_ARTICLES = [
-  { slug: 'coin-toss-win-rate-rankings', label: 'Win Rate Rankings' },
-  { slug: 'does-winning-nfl-coin-toss-matter', label: 'Does the Coin Toss Matter?' },
-  { slug: 'nfl-coin-toss-streaks', label: 'Streak Leaderboard' },
-  { slug: 'nfl-coin-toss-season-report', label: 'Season Report' },
-  { slug: 'nfl-coin-toss-defer-strategy', label: 'Defer Strategy' },
-  { slug: 'super-bowl-coin-toss-history', label: 'Super Bowl History' },
-];
-
 interface ArticleShellProps {
   slug: string;
   title: string;
@@ -24,8 +15,6 @@ export default function ArticleShell({
   children,
   jsonLd,
 }: ArticleShellProps) {
-  const related = ALL_ARTICLES.filter(a => a.slug !== slug);
-
   const schema = jsonLd ?? {
     '@context': 'https://schema.org',
     '@type': 'Article',
@@ -83,27 +72,6 @@ export default function ArticleShell({
 
         {/* Article body */}
         {children}
-
-        {/* More Analysis */}
-        <div className="mt-12 pt-8 border-t border-gray-800">
-          <p
-            className="text-[10px] text-gray-600 uppercase tracking-widest mb-4"
-            style={{ fontFamily: 'var(--font-barlow), sans-serif' }}
-          >
-            More Analysis
-          </p>
-          <div className="flex flex-wrap gap-x-4 gap-y-2">
-            {related.map(a => (
-              <Link
-                key={a.slug}
-                href={`/articles/${a.slug}`}
-                className="text-xs text-gray-500 hover:text-blue-400 transition-colors"
-              >
-                {a.label} →
-              </Link>
-            ))}
-          </div>
-        </div>
       </div>
     </div>
   );

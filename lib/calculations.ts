@@ -1,4 +1,5 @@
 import { Toss, Game, Team, TeamStat } from './types';
+import { compareTossesChronologically } from './tossUtils';
 
 // Helper function to format dates without timezone shift
 // Dates from DB are stored as YYYY-MM-DD and should display as-is
@@ -77,32 +78,7 @@ export function calculateTeamStats(
     let streak = 0;
 
     // Sort all tosses chronologically, Regular before OT for same game
-    const sortedHistory = [...team.history].sort((a: Toss, b: Toss) => {
-      // First sort by date
-      if (a.game_date && b.game_date) {
-        const dateCompare = new Date(a.game_date).getTime() - new Date(b.game_date).getTime();
-        if (dateCompare !== 0) return dateCompare;
-      } else if (a.season !== b.season) {
-        return a.season - b.season;
-      } else if (a.week !== b.week) {
-        return a.week - b.week;
-      }
-
-      // Same date - check if same game
-      const sameGame = (
-        a.game_date === b.game_date &&
-        ((a.winner === b.winner && a.loser === b.loser) ||
-         (a.winner === b.loser && a.loser === b.winner))
-      );
-
-      if (sameGame) {
-        // Regular before OT
-        if (a.toss_type === 'Regular' && b.toss_type === 'Overtime') return -1;
-        if (a.toss_type === 'Overtime' && b.toss_type === 'Regular') return 1;
-      }
-
-      return 0;
-    });
+    const sortedHistory = [...team.history].sort(compareTossesChronologically);
 
     // Reverse to get most recent first
     const recentFirst = sortedHistory.reverse();
@@ -135,32 +111,7 @@ export function calculateAllRecords(
   teams: Team[]
 ) {
   // Sort ALL tosses chronologically, ensuring Regular comes before OT for same game
-  const sortedTosses = [...tosses].sort((a, b) => {
-    // First sort by date
-    if (a.game_date && b.game_date) {
-      const dateCompare = new Date(a.game_date).getTime() - new Date(b.game_date).getTime();
-      if (dateCompare !== 0) return dateCompare;
-    } else if (a.season !== b.season) {
-      return a.season - b.season;
-    } else if (a.week !== b.week) {
-      return a.week - b.week;
-    }
-
-    // Same date - check if it's the same game (same teams on same date)
-    const sameGame = (
-      a.game_date === b.game_date &&
-      ((a.winner === b.winner && a.loser === b.loser) ||
-       (a.winner === b.loser && a.loser === b.winner))
-    );
-
-    if (sameGame) {
-      // Regular toss comes BEFORE OT toss for the same game
-      if (a.toss_type === 'Regular' && b.toss_type === 'Overtime') return -1;
-      if (a.toss_type === 'Overtime' && b.toss_type === 'Regular') return 1;
-    }
-
-    return 0;
-  });
+  const sortedTosses = [...tosses].sort(compareTossesChronologically);
 
   // Group tosses by team
   const teamTosses: Record<string, Toss[]> = {};
@@ -574,32 +525,7 @@ export function calculateOpponentStatsForTeam(
 
   // Sort ALL tosses chronologically, ensuring Regular comes before OT for same game
   const sortedTosses = [...tosses].filter(t => t.winner === teamAbbr || t.loser === teamAbbr)
-    .sort((a, b) => {
-      // First sort by date
-      if (a.game_date && b.game_date) {
-        const dateCompare = new Date(a.game_date).getTime() - new Date(b.game_date).getTime();
-        if (dateCompare !== 0) return dateCompare;
-      } else if (a.season !== b.season) {
-        return a.season - b.season;
-      } else if (a.week !== b.week) {
-        return a.week - b.week;
-      }
-
-      // Same date - check if it's the same game (same teams on same date)
-      const sameGame = (
-        a.game_date === b.game_date &&
-        ((a.winner === b.winner && a.loser === b.loser) ||
-         (a.winner === b.loser && a.loser === b.winner))
-      );
-
-      if (sameGame) {
-        // Regular toss comes BEFORE OT toss for the same game
-        if (a.toss_type === 'Regular' && b.toss_type === 'Overtime') return -1;
-        if (a.toss_type === 'Overtime' && b.toss_type === 'Regular') return 1;
-      }
-
-      return 0;
-    });
+    .sort(compareTossesChronologically);
 
   // Process each toss individually (both Regular and OT count)
   sortedTosses.forEach(toss => {
@@ -794,7 +720,6 @@ export function calculateOpponentStats(
   })
   .sort((a: any, b: any) => b.totalMatchups - a.totalMatchups);
 
-  console.log('Opponent results:', results);
 
   return results;
 }

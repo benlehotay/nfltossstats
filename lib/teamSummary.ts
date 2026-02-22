@@ -1,4 +1,5 @@
 import { Team } from './types';
+import { deferRatePct } from './tossUtils';
 
 // Minimal toss shape needed for ranking computation
 export interface RankingToss {
@@ -67,7 +68,7 @@ export function computeTeamRankings(tosses: RankingToss[], teams: Team[]): TeamR
         tossWins,
         winRate: Math.round((tossWins / totalTosses) * 100),
         deferCount,
-        deferRate: tossWins > 0 ? Math.round((deferCount / tossWins) * 100) : 0,
+        deferRate: deferRatePct(deferCount, tossWins),
         winRateRank: 0,
         deferRateRank: 0,
       };

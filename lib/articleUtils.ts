@@ -1,12 +1,12 @@
 import { Team } from './types';
 import { TossLite, GameLite, PostseasonToss } from './supabase-server';
 import { TeamRankEntry, computeTeamRankings } from './teamSummary';
+import { compareTossesChronologically, minSeason, maxSeason } from './tossUtils';
 
 // ── Shared helpers ────────────────────────────────────────────────────────────
 
 export function deriveFirstSeason(tosses: { season: number }[]): number {
-  if (tosses.length === 0) return 2010;
-  return Math.min(...tosses.map(t => t.season));
+  return minSeason(tosses);
 }
 
 // ── Article 2: Does Winning the Coin Toss Matter? ────────────────────────────
@@ -87,26 +87,7 @@ export function computeActiveStreaks(tosses: TossLite[], teams: Team[]): ActiveS
 
   // All tosses (Regular + OT) sorted chronologically — mirrors calculateTeamStats exactly:
   // primary sort by game_date, fallback to season/week, then Regular before OT for same game.
-  const sorted = [...tosses].sort((a, b) => {
-    if (a.game_date && b.game_date) {
-      const d = new Date(a.game_date).getTime() - new Date(b.game_date).getTime();
-      if (d !== 0) return d;
-    } else if (a.season !== b.season) {
-      return a.season - b.season;
-    } else if (a.week !== b.week) {
-      return a.week - b.week;
-    }
-    // Same date — put Regular before OT for the same game
-    const sameGame =
-      a.game_date === b.game_date &&
-      ((a.winner === b.winner && a.loser === b.loser) ||
-        (a.winner === b.loser && a.loser === b.winner));
-    if (sameGame) {
-      if (a.toss_type === 'Regular' && b.toss_type === 'Overtime') return -1;
-      if (a.toss_type === 'Overtime' && b.toss_type === 'Regular') return 1;
-    }
-    return 0;
-  });
+  const sorted = [...tosses].sort(compareTossesChronologically);
 
   const teamTossMap: Record<string, TossLite[]> = {};
   activeTeams.forEach(t => { teamTossMap[t.abbreviation] = []; });
@@ -173,8 +154,8 @@ export function computeSeasonReport(allTosses: TossLite[], teams: Team[]): Seaso
     };
   }
 
-  const currentSeason = Math.max(...allTosses.map(t => t.season));
-  const firstSeason = Math.min(...allTosses.map(t => t.season));
+  const currentSeason = maxSeason(allTosses);
+  const firstSeason = minSeason(allTosses);
 
   const seasonTosses = allTosses.filter(
     t => t.season === currentSeason && t.toss_type === 'Regular'

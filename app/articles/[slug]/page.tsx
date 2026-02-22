@@ -7,6 +7,7 @@ import {
   fetchAllGamesLite,
   fetchPostseasonTosses,
 } from '@/lib/supabase-server';
+import { maxSeason } from '@/lib/tossUtils';
 import {
   deriveFirstSeason,
   computeCorrelation,
@@ -53,8 +54,7 @@ export async function generateMetadata({
   // Article 4 needs currentSeason for a dynamic title
   if (slug === 'nfl-coin-toss-season-report') {
     const allTosses = await fetchAllTossesLite();
-    const currentSeason =
-      allTosses.length > 0 ? Math.max(...allTosses.map(t => t.season)) : new Date().getFullYear();
+    const currentSeason = maxSeason(allTosses);
     const title = `${currentSeason} NFL Coin Toss Season Report`;
     const description = `Coin toss win rates, defer rates, and week-by-week breakdowns for every NFL team in the ${currentSeason} season.`;
     return {
@@ -212,12 +212,11 @@ export default async function ArticlePage({
 
   // ── Article 5: Defer Strategy ─────────────────────────────────────────────
   if (slug === 'nfl-coin-toss-defer-strategy') {
-    const [rankingTosses, allTosses, teams] = await Promise.all([
-      fetchTossesForRankings(),
+    const [allTosses, teams] = await Promise.all([
       fetchAllTossesLite(),
       fetchTeams(),
     ]);
-    const rankings = computeTeamRankings(rankingTosses, teams);
+    const rankings = computeTeamRankings(allTosses, teams);
     const deferTrends = computeDeferTrends(allTosses);
 
     return (
