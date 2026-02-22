@@ -25,5 +25,21 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: 0.7,
   }));
 
-  return [...staticRoutes, ...teamRoutes];
+  const articleSlugs = [
+    'coin-toss-win-rate-rankings',
+    'does-winning-nfl-coin-toss-matter',
+    'nfl-coin-toss-streaks',
+    'nfl-coin-toss-season-report',
+    'nfl-coin-toss-defer-strategy',
+    'super-bowl-coin-toss-history',
+  ];
+
+  const articleRoutes: MetadataRoute.Sitemap = articleSlugs.map(slug => ({
+    url: `${base}/articles/${slug}`,
+    lastModified: now,
+    changeFrequency: 'weekly' as const,
+    priority: 0.8,
+  }));
+
+  return [...staticRoutes, ...teamRoutes, ...articleRoutes];
 }

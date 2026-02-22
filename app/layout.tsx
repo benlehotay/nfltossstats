@@ -3,6 +3,7 @@ import { Geist, Geist_Mono, Barlow_Condensed, Bebas_Neue } from "next/font/googl
 import "./globals.css";
 import { DataProvider } from "@/contexts/DataContext";
 import Navbar from "@/components/Navbar";
+import Footer from "@/components/Footer";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -93,7 +94,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body
-        className={`${geistSans.variable} ${geistMono.variable} ${barlowCondensed.variable} ${bebasNeue.variable} antialiased`}
+        className={`${geistSans.variable} ${geistMono.variable} ${barlowCondensed.variable} ${bebasNeue.variable} antialiased bg-[#0a0e27]`}
       >
         {/* Skip to main content — visible only on keyboard focus */}
         <a
@@ -114,6 +115,7 @@ export default function RootLayout({
             {children}
           </main>
         </DataProvider>
+        <Footer />
       </body>
     </html>
   );

@@ -14,10 +14,11 @@ interface TeamDetailViewProps {
   teams: Team[];
   getTeamData: (abbr: string) => Team | undefined;
   getGameForToss: (toss: Toss) => Game | undefined;
+  summaryContent?: React.ReactNode;
 }
 
 const TeamDetailView = memo(function TeamDetailView({
-  teamAbbr, tosses, games, teams, getTeamData, getGameForToss
+  teamAbbr, tosses, games, teams, getTeamData, getGameForToss, summaryContent
 }: TeamDetailViewProps) {
   const router = useRouter();
   const [seasonFilter, setSeasonFilter] = useState('last5');
@@ -380,6 +381,9 @@ const TeamDetailView = memo(function TeamDetailView({
           </div>
         </div>
       </div>
+
+      {/* Auto-generated summary paragraph (SEO content, injected from server) */}
+      {summaryContent}
 
       {/* Stats Grid */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-6">

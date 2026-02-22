@@ -288,9 +288,6 @@ export default function LandingPage() {
         </div>
       </div>
 
-      <footer className="text-center py-5 text-gray-700 text-xs border-t border-gray-800/60 mt-auto">
-        Play-by-play data via nflverse · regular season &amp; playoffs
-      </footer>
     </div>
   );
 }

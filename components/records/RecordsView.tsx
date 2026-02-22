@@ -876,13 +876,15 @@ const RecordsView = memo(function RecordsView({
                       <ReferenceLine y={50} stroke="#6b7280" strokeWidth={2} strokeDasharray="5 5" />
 
                       {/* Quadrant Labels */}
-                      <text x="15%" y="15%" textAnchor="middle" fill="#f97316" fontSize="16" fontWeight="bold">
-                        Cursed
+                      {/* Top-left: low toss %, high game win % → Lucky */}
+                      <text x="15%" y="15%" textAnchor="middle" fill="#eab308" fontSize="16" fontWeight="bold">
+                        Lucky
                       </text>
-                      <text x="15%" y="18%" textAnchor="middle" fill="#f97316" fontSize="11">
-                        Good Tosses, Bad Results
+                      <text x="15%" y="18%" textAnchor="middle" fill="#eab308" fontSize="11">
+                        Bad Tosses, Good Results
                       </text>
 
+                      {/* Top-right: high toss %, high game win % → Blessed */}
                       <text x="85%" y="15%" textAnchor="middle" fill="#22c55e" fontSize="16" fontWeight="bold">
                         Blessed
                       </text>
@@ -890,6 +892,7 @@ const RecordsView = memo(function RecordsView({
                         Good Tosses, Good Results
                       </text>
 
+                      {/* Bottom-left: low toss %, low game win % → Doomed */}
                       <text x="15%" y="85%" textAnchor="middle" fill="#ef4444" fontSize="16" fontWeight="bold">
                         Doomed
                       </text>
@@ -897,11 +900,12 @@ const RecordsView = memo(function RecordsView({
                         Bad Tosses, Bad Results
                       </text>
 
-                      <text x="85%" y="85%" textAnchor="middle" fill="#eab308" fontSize="16" fontWeight="bold">
-                        Lucky
+                      {/* Bottom-right: high toss %, low game win % → Cursed */}
+                      <text x="85%" y="85%" textAnchor="middle" fill="#f97316" fontSize="16" fontWeight="bold">
+                        Cursed
                       </text>
-                      <text x="85%" y="88%" textAnchor="middle" fill="#eab308" fontSize="11">
-                        Bad Tosses, Good Results
+                      <text x="85%" y="88%" textAnchor="middle" fill="#f97316" fontSize="11">
+                        Good Tosses, Bad Results
                       </text>
 
                       <Tooltip

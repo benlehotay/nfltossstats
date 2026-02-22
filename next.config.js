@@ -9,7 +9,10 @@ const nextConfig = {
   images: {
     remotePatterns: [
       {
-        // Supabase Storage (where team logos are hosted)
+        protocol: 'https',
+        hostname: 'a.espncdn.com',
+      },
+      {
         protocol: 'https',
         hostname: '**.supabase.co',
       },

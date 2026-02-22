@@ -1,14 +1,14 @@
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import { fetchTeamTosses, fetchTeamGames, fetchTeams } from '@/lib/supabase-server';
+import { fetchTeamTosses, fetchTeamGames, fetchTeams, fetchTossesForRankings } from '@/lib/supabase-server';
+import { calculateTeamStats } from '@/lib/calculations';
+import { computeTeamRankings } from '@/lib/teamSummary';
 import TeamPageClient from './TeamPageClient';
 
 // Revalidate cached pages once per day
 export const revalidate = 86400;
 
 // Pre-build static pages for all teams at deploy time.
-// Next.js will also handle any abbreviation not in this list dynamically.
 export async function generateStaticParams() {
   const teams = await fetchTeams();
   return teams.map(t => ({ abbreviation: t.abbreviation }));
@@ -31,11 +31,7 @@ export async function generateMetadata(
     title,
     description,
     alternates: { canonical: `/team/${abbr}` },
-    openGraph: {
-      title,
-      description,
-      url: `/team/${abbr}`,
-    },
+    openGraph: { title, description, url: `/team/${abbr}` },
   };
 }
 
@@ -45,17 +41,17 @@ export default async function TeamPage(
   const { abbreviation } = await params;
   const abbr = abbreviation.toUpperCase();
 
-  // Team-scoped queries — fetch only this team's data, not the full tables
-  const [tosses, games, teams] = await Promise.all([
+  // Parallel fetch: team-scoped data + minimal rankings dataset
+  const [tosses, games, teams, rankingTosses] = await Promise.all([
     fetchTeamTosses(abbr),
     fetchTeamGames(abbr),
     fetchTeams(),
+    fetchTossesForRankings(),
   ]);
 
   const team = teams.find(t => t.abbreviation === abbr);
 
   if (!team) {
-    // Render an inline not-found state (avoids needing useRouter in a server component)
     return (
       <div className="min-h-screen bg-[#0a0e27] flex items-center justify-center">
         <div className="text-center">
@@ -74,12 +70,31 @@ export default async function TeamPage(
     );
   }
 
+  // Compute all-team rankings from the minimal dataset
+  const rankings = computeTeamRankings(rankingTosses, teams);
+  const teamRanking = rankings.find(r => r.abbr === abbr);
+
+  // Compute this team's current streak using existing calculation logic
+  const teamStats = calculateTeamStats(tosses, [], () => undefined);
+  const teamStat = teamStats.find(s => s.abbr === abbr);
+  const currentStreak = teamStat?.currentStreak ?? 0;
+
+  // First season in the database for this team
+  const regularTosses = tosses.filter(t => t.toss_type === 'Regular');
+  const firstSeason = regularTosses.length > 0
+    ? Math.min(...regularTosses.map(t => t.season))
+    : 2009;
+
   return (
     <TeamPageClient
       abbr={abbr}
       tosses={tosses}
       games={games}
       teams={teams}
+      rankings={rankings}
+      teamRanking={teamRanking ?? null}
+      currentStreak={currentStreak}
+      firstSeason={firstSeason}
     />
   );
 }
