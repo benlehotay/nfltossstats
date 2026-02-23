@@ -32,8 +32,8 @@ const bebasNeue = Bebas_Neue({
 export const metadata: Metadata = {
   metadataBase: new URL("https://www.nfltossstats.com"),
   title: {
-    default: "NFLTossStats.com – The Ultimate NFL Coin Toss Database",
-    template: "%s | NFLTossStats.com",
+    default: "NFL Toss Stats – The Ultimate NFL Coin Toss Database",
+    template: "%s | NFL Toss Stats",
   },
   description:
     "Track every NFL coin toss across all 32 teams. Win rates, streaks, defer trends, matchup breakdowns, and records dating back through every season.",
@@ -49,15 +49,15 @@ export const metadata: Metadata = {
   ],
   openGraph: {
     type: "website",
-    siteName: "NFLTossStats.com",
-    title: "NFLTossStats.com – The Ultimate NFL Coin Toss Database",
+    siteName: "NFL Toss Stats",
+    title: "NFL Toss Stats – The Ultimate NFL Coin Toss Database",
     description:
       "Track every NFL coin toss across all 32 teams. Win rates, streaks, defer trends, matchup breakdowns, and records dating back through every season.",
     url: "https://www.nfltossstats.com",
   },
   twitter: {
     card: "summary_large_image",
-    title: "NFLTossStats.com – The Ultimate NFL Coin Toss Database",
+    title: "NFL Toss Stats – The Ultimate NFL Coin Toss Database",
     description:
       "Track every NFL coin toss across all 32 teams. Win rates, streaks, defer trends, and more.",
   },
@@ -72,7 +72,7 @@ export const metadata: Metadata = {
 const jsonLd = {
   "@context": "https://schema.org",
   "@type": "WebSite",
-  name: "NFLTossStats.com",
+  name: "NFL Toss Stats",
   url: "https://www.nfltossstats.com",
   description:
     "The ultimate NFL coin toss statistics database. Track win rates, streaks, defer trends, and matchup breakdowns for all 32 teams.",

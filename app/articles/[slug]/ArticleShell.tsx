@@ -46,7 +46,7 @@ export default function ArticleShell({
             className="text-xs text-gray-600 hover:text-gray-400 transition-colors"
             style={{ fontFamily: 'var(--font-barlow), sans-serif' }}
           >
-            ← NFLTossStats.com
+            ← NFL Toss Stats
           </Link>
         </div>
 
