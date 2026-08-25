@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Barlow_Condensed, Bebas_Neue } from "next/font/google";
 import "./globals.css";
-import { DataProvider } from "@/contexts/DataContext";
+import { Analytics } from "@vercel/analytics/next";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import { SITE_URL } from "@/lib/config";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -30,7 +31,7 @@ const bebasNeue = Bebas_Neue({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://www.nfltossstats.com"),
+  metadataBase: new URL(SITE_URL),
   title: {
     default: "NFL Toss Stats – The Ultimate NFL Coin Toss Database",
     template: "%s | NFL Toss Stats",
@@ -53,7 +54,8 @@ export const metadata: Metadata = {
     title: "NFL Toss Stats – The Ultimate NFL Coin Toss Database",
     description:
       "Track every NFL coin toss across all 32 teams. Win rates, streaks, defer trends, matchup breakdowns, and records dating back through every season.",
-    url: "https://www.nfltossstats.com",
+    url: SITE_URL,
+    images: [{ url: `${SITE_URL}/opengraph-image` }],
   },
   twitter: {
     card: "summary_large_image",
@@ -62,10 +64,7 @@ export const metadata: Metadata = {
       "Track every NFL coin toss across all 32 teams. Win rates, streaks, defer trends, and more.",
   },
   alternates: {
-    canonical: "/",
-  },
-  icons: {
-    icon: "/favicon.ico",
+    canonical: SITE_URL,
   },
 };
 
@@ -73,14 +72,14 @@ const jsonLd = {
   "@context": "https://schema.org",
   "@type": "WebSite",
   name: "NFL Toss Stats",
-  url: "https://www.nfltossstats.com",
+  url: SITE_URL,
   description:
     "The ultimate NFL coin toss statistics database. Track win rates, streaks, defer trends, and matchup breakdowns for all 32 teams.",
   potentialAction: {
     "@type": "SearchAction",
     target: {
       "@type": "EntryPoint",
-      urlTemplate: "https://www.nfltossstats.com/matchup",
+      urlTemplate: `${SITE_URL}/search?q={search_term_string}`,
     },
     "query-input": "required name=search_term_string",
   },
@@ -109,13 +108,12 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
 
-        <DataProvider>
-          <Navbar />
-          <main id="main-content">
-            {children}
-          </main>
-        </DataProvider>
+        <Navbar />
+        <main id="main-content">
+          {children}
+        </main>
         <Footer />
+        <Analytics />
       </body>
     </html>
   );

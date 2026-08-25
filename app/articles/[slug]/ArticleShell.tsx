@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { SITE_URL } from '@/lib/config';
+import ShareButton from '@/components/shared/ShareButton';
 
 interface ArticleShellProps {
   slug: string;
@@ -23,12 +25,31 @@ export default function ArticleShell({
     publisher: {
       '@type': 'Organization',
       name: 'NFLTossStats.com',
-      url: 'https://www.nfltossstats.com',
+      url: SITE_URL,
     },
     mainEntityOfPage: {
       '@type': 'WebPage',
-      '@id': `https://www.nfltossstats.com/articles/${slug}`,
+      '@id': `${SITE_URL}/articles/${slug}`,
     },
+  };
+
+  const breadcrumbSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      {
+        '@type': 'ListItem',
+        position: 1,
+        name: 'NFL Toss Stats',
+        item: SITE_URL,
+      },
+      {
+        '@type': 'ListItem',
+        position: 2,
+        name: title,
+        item: `${SITE_URL}/articles/${slug}`,
+      },
+    ],
   };
 
   return (
@@ -37,10 +58,14 @@ export default function ArticleShell({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
       />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
+      />
 
-      <div className="w-full max-w-3xl mx-auto px-4 md:px-6 py-10">
+      <article className="w-full max-w-3xl mx-auto px-4 md:px-6 py-10">
         {/* Breadcrumb */}
-        <div className="mb-6">
+        <div className="mb-6 flex items-center justify-between">
           <Link
             href="/"
             className="text-xs text-gray-600 hover:text-gray-400 transition-colors"
@@ -48,6 +73,11 @@ export default function ArticleShell({
           >
             ← NFL Toss Stats
           </Link>
+          <ShareButton
+            title={title}
+            url={`${SITE_URL}/articles/${slug}`}
+            className="px-3 py-1.5 bg-[#1a1f3a] border border-gray-700 hover:border-gray-500 text-gray-300 text-xs font-medium rounded-lg transition"
+          />
         </div>
 
         {/* Headline */}
@@ -72,7 +102,7 @@ export default function ArticleShell({
 
         {/* Article body */}
         {children}
-      </div>
+      </article>
     </div>
   );
 }

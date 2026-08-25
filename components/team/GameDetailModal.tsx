@@ -1,42 +1,56 @@
 'use client';
 
-import { memo } from 'react';
+import { memo, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { formatGameDate } from '@/lib/calculations';
-import { Team } from '@/lib/types';
-
-function toReadable(hex: string | undefined): string {
-  if (!hex || hex.length < 7) return '#60a5fa';
-  const r = parseInt(hex.slice(1, 3), 16);
-  const g = parseInt(hex.slice(3, 5), 16);
-  const b = parseInt(hex.slice(5, 7), 16);
-  const rN = r / 255, gN = g / 255, bN = b / 255;
-  const max = Math.max(rN, gN, bN), min = Math.min(rN, gN, bN);
-  let h = 0, s = 0;
-  const l = (max + min) / 2;
-  if (max !== min) {
-    const d = max - min;
-    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-    if (max === rN) h = (gN - bN) / d + (gN < bN ? 6 : 0);
-    else if (max === gN) h = (bN - rN) / d + 2;
-    else h = (rN - gN) / d + 4;
-    h /= 6;
-  }
-  const finalL = Math.max(l, 0.55);
-  return `hsl(${Math.round(h * 360)}, ${Math.round(s * 100)}%, ${Math.round(finalL * 100)}%)`;
-}
-
-// suppress unused warning — kept for future use
-void toReadable;
+import { Team, ClickedGame } from '@/lib/types';
 
 interface GameDetailModalProps {
-  clickedCell: any;
+  clickedCell: ClickedGame | null;
   teamAbbr: string | null;
   getTeamData: (abbr: string) => Team | undefined;
   onClose: () => void;
 }
 
 const GameDetailModal = memo(function GameDetailModal({ clickedCell, teamAbbr, getTeamData, onClose }: GameDetailModalProps) {
+  const modalRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!clickedCell) return;
+
+    // Store the element that was focused before the modal opened
+    previousFocusRef.current = document.activeElement as HTMLElement;
+
+    // Focus the modal container
+    const el = modalRef.current;
+    if (el) el.focus();
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { onClose(); return; }
+      if (e.key !== 'Tab' || !el) return;
+
+      const focusable = el.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      );
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+
+      if (e.shiftKey) {
+        if (document.activeElement === first) { e.preventDefault(); last?.focus(); }
+      } else {
+        if (document.activeElement === last) { e.preventDefault(); first?.focus(); }
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      // Restore focus to the element that triggered the modal
+      previousFocusRef.current?.focus();
+    };
+  }, [clickedCell, onClose]);
+
   if (!clickedCell) return null;
 
   const game = clickedCell.game;
@@ -114,9 +128,14 @@ const GameDetailModal = memo(function GameDetailModal({ clickedCell, teamAbbr, g
     <div
       className="fixed inset-0 bg-black/75 flex items-center justify-center z-[10000] p-4"
       onClick={onClose}
+      aria-modal="true"
+      role="dialog"
+      aria-label="Game detail"
     >
       <div
-        className="bg-[#0f172a] rounded-2xl border border-gray-700/50 max-w-md w-full shadow-2xl overflow-hidden"
+        ref={modalRef}
+        tabIndex={-1}
+        className="bg-[#0f172a] rounded-2xl border border-gray-700/50 max-w-md w-full shadow-2xl overflow-hidden outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

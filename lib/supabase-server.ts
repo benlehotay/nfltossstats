@@ -12,6 +12,7 @@ export interface TossLite {
   winner: string;
   loser: string;
   winner_choice: string;
+  round_name?: string;
 }
 
 // Minimal game shape needed for correlation analysis
@@ -70,6 +71,30 @@ export async function fetchTossesForRankings(): Promise<RankingToss[]> {
   return res.json();
 }
 
+// Fetch every toss (full shape, incl. round_name) for the site-wide views
+// (Records, Analytics, Matchup Explorer, homepage). Field-limited + cached,
+// unlike the old client-side fetchTosses() in lib/supabase.ts which pulled
+// select=* with no cache and ran on every route via the root-layout provider.
+export async function fetchAllTosses(): Promise<Toss[]> {
+  const res = await fetch(
+    `${SUPABASE_URL}/rest/v1/coin_tosses?select=game_id,season,week,game_date,game_type,toss_type,winner,loser,winner_choice,round_name&order=season.desc,week.desc`,
+    { headers, next: { revalidate: 86400 } }
+  );
+  if (!res.ok) throw new Error(`Failed to fetch all tosses: ${res.statusText}`);
+  return res.json();
+}
+
+// Fetch every game (full shape). Same field set as the client-side
+// fetchGames() it replaces, just cached and server-side.
+export async function fetchAllGames(): Promise<Game[]> {
+  const res = await fetch(
+    `${SUPABASE_URL}/rest/v1/games?select=*`,
+    { headers, next: { revalidate: 86400 } }
+  );
+  if (!res.ok) throw new Error(`Failed to fetch all games: ${res.statusText}`);
+  return res.json();
+}
+
 // Fetch all teams. Small payload (32 rows); fine to reuse across pages.
 export async function fetchTeams(): Promise<Team[]> {
   const res = await fetch(
@@ -84,7 +109,7 @@ export async function fetchTeams(): Promise<Team[]> {
 // Heavier than fetchTossesForRankings but lighter than full Toss (~500KB vs ~4MB).
 export async function fetchAllTossesLite(): Promise<TossLite[]> {
   const res = await fetch(
-    `${SUPABASE_URL}/rest/v1/coin_tosses?select=game_id,season,week,game_date,game_type,toss_type,winner,loser,winner_choice&order=season.asc,week.asc`,
+    `${SUPABASE_URL}/rest/v1/coin_tosses?select=game_id,season,week,game_date,game_type,toss_type,winner,loser,winner_choice,round_name&order=season.asc,week.asc`,
     { headers, next: { revalidate: 86400 } }
   );
   if (!res.ok) throw new Error(`Failed to fetch all tosses lite: ${res.statusText}`);

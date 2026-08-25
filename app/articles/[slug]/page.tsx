@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { SITE_URL } from '@/lib/config';
 import {
   fetchTossesForRankings,
   fetchTeams,
@@ -49,7 +50,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
 
-  const base = 'https://www.nfltossstats.com';
+  const base = SITE_URL;
 
   // Article 4 needs currentSeason for a dynamic title
   if (slug === 'nfl-coin-toss-season-report') {

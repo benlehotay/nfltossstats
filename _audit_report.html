@@ -1,0 +1,646 @@
+<title>NFLToss.com Audit</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Public+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+<style>
+  :root {
+    --bg: #f3f1e8;
+    --surface: #ffffff;
+    --surface-2: #eae5d6;
+    --border: #ddd6c2;
+    --text: #1d2119;
+    --text-muted: #5d6456;
+    --accent: #2f6b4f;
+    --accent-soft: #e2ecdf;
+    --accent-text: #1f4a37;
+
+    --sev-critical: #b5402a;
+    --sev-critical-bg: #f7e4de;
+    --sev-high: #a76a12;
+    --sev-high-bg: #f6ead2;
+    --sev-medium: #2f6a95;
+    --sev-medium-bg: #dfe9f1;
+    --sev-low: #5c6a5e;
+    --sev-low-bg: #e6e9e2;
+    --sev-good: #3d7a51;
+    --sev-good-bg: #dfeee2;
+
+    --shadow: 0 1px 2px rgba(29,33,25,0.06), 0 8px 24px -12px rgba(29,33,25,0.18);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #14181a;
+      --surface: #1b2120;
+      --surface-2: #212927;
+      --border: #2b3532;
+      --text: #e9ece6;
+      --text-muted: #9aa59a;
+      --accent: #5aa87d;
+      --accent-soft: #1f2e26;
+      --accent-text: #8fceab;
+
+      --sev-critical: #e08067;
+      --sev-critical-bg: #3a231e;
+      --sev-high: #dba54c;
+      --sev-high-bg: #3a2f1a;
+      --sev-medium: #7fb3da;
+      --sev-medium-bg: #1c2c38;
+      --sev-low: #a3ada2;
+      --sev-low-bg: #262b26;
+      --sev-good: #7fc99a;
+      --sev-good-bg: #1c2e22;
+
+      --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 8px 24px -12px rgba(0,0,0,0.5);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --bg: #14181a;
+    --surface: #1b2120;
+    --surface-2: #212927;
+    --border: #2b3532;
+    --text: #e9ece6;
+    --text-muted: #9aa59a;
+    --accent: #5aa87d;
+    --accent-soft: #1f2e26;
+    --accent-text: #8fceab;
+
+    --sev-critical: #e08067;
+    --sev-critical-bg: #3a231e;
+    --sev-high: #dba54c;
+    --sev-high-bg: #3a2f1a;
+    --sev-medium: #7fb3da;
+    --sev-medium-bg: #1c2c38;
+    --sev-low: #a3ada2;
+    --sev-low-bg: #262b26;
+    --sev-good: #7fc99a;
+    --sev-good-bg: #1c2e22;
+
+    --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 8px 24px -12px rgba(0,0,0,0.5);
+  }
+
+  * { box-sizing: border-box; }
+  html { text-size-adjust: 100%; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Public Sans", -apple-system, "Segoe UI", sans-serif;
+    font-size: 16px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .flag { transition: transform 0.15s ease, box-shadow 0.15s ease; }
+    .flag:hover { transform: translateY(-1px); box-shadow: var(--shadow); }
+  }
+
+  a { color: var(--accent-text); }
+  a:focus-visible, button:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .wrap {
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 2.5rem 1.5rem 6rem;
+  }
+
+  /* ---------- Header ---------- */
+  header.page {
+    padding-bottom: 2rem;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 2.25rem;
+  }
+  .eyebrow {
+    font-family: "Barlow Condensed", sans-serif;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    font-size: 0.8rem;
+    color: var(--accent-text);
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+  }
+  .eyebrow::before {
+    content: "";
+    width: 0.6rem;
+    height: 0.6rem;
+    background: var(--accent);
+    display: inline-block;
+    border-radius: 1px;
+    transform: rotate(45deg);
+  }
+  h1.title {
+    font-family: "Barlow Condensed", sans-serif;
+    font-weight: 700;
+    font-size: clamp(2.1rem, 6vw, 3rem);
+    line-height: 1.02;
+    letter-spacing: -0.01em;
+    margin: 0.4rem 0 0.6rem;
+    text-wrap: balance;
+  }
+  .dek {
+    color: var(--text-muted);
+    font-size: 1.05rem;
+    max-width: 62ch;
+    margin: 0;
+  }
+  .meta-row {
+    margin-top: 1.1rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.4rem;
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+  }
+
+  /* ---------- Scoreboard strip ---------- */
+  .scoreboard {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    margin-bottom: 2.75rem;
+  }
+  @media (max-width: 620px) {
+    .scoreboard { grid-template-columns: repeat(2, 1fr); }
+  }
+  .tile {
+    background: var(--surface);
+    padding: 1.1rem 1.1rem 1.2rem;
+  }
+  .tile-label {
+    font-family: "Barlow Condensed", sans-serif;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+  .tile-value {
+    font-family: "IBM Plex Mono", monospace;
+    font-weight: 600;
+    font-size: 1.5rem;
+    font-variant-numeric: tabular-nums;
+    margin-top: 0.3rem;
+  }
+  .tile-value.good { color: var(--sev-good); }
+  .tile-value.critical { color: var(--sev-critical); }
+  .tile-sub {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    margin-top: 0.2rem;
+  }
+
+  /* ---------- Section chrome ---------- */
+  h2.section-title {
+    font-family: "Barlow Condensed", sans-serif;
+    font-weight: 700;
+    font-size: 1.65rem;
+    letter-spacing: -0.005em;
+    margin: 0 0 0.2rem;
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+  }
+  .section-tag {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-weight: 500;
+  }
+  .section-note {
+    color: var(--text-muted);
+    max-width: 66ch;
+    margin: 0 0 1.1rem;
+    font-size: 0.96rem;
+  }
+  section.category {
+    margin-bottom: 2.75rem;
+    scroll-margin-top: 1rem;
+  }
+
+  /* ---------- Order-of-attack list ---------- */
+  ol.attack {
+    list-style: none;
+    margin: 0 0 2.75rem;
+    padding: 0;
+    counter-reset: attack;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    overflow: hidden;
+  }
+  ol.attack li {
+    counter-increment: attack;
+    display: grid;
+    grid-template-columns: 2.4rem 1fr;
+    gap: 0.9rem;
+    padding: 0.85rem 1.1rem;
+    border-top: 1px solid var(--border);
+    align-items: baseline;
+  }
+  ol.attack li:first-child { border-top: none; }
+  ol.attack li::before {
+    content: counter(attack);
+    font-family: "IBM Plex Mono", monospace;
+    font-weight: 600;
+    font-size: 0.95rem;
+    color: var(--accent-text);
+    background: var(--accent-soft);
+    width: 1.7rem;
+    height: 1.7rem;
+    border-radius: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  ol.attack strong { font-weight: 600; }
+  ol.attack .why { color: var(--text-muted); font-size: 0.88rem; display: block; margin-top: 0.15rem; }
+
+  /* ---------- Flag rows ---------- */
+  .flag {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--sev-border, var(--border));
+    border-radius: 6px;
+    padding: 0.95rem 1.1rem 1.05rem;
+    margin-bottom: 0.7rem;
+  }
+  .flag[data-sev="critical"] { --sev-border: var(--sev-critical); }
+  .flag[data-sev="high"]     { --sev-border: var(--sev-high); }
+  .flag[data-sev="medium"]   { --sev-border: var(--sev-medium); }
+  .flag[data-sev="low"]      { --sev-border: var(--sev-low); }
+  .flag[data-sev="good"]     { --sev-border: var(--sev-good); }
+
+  .flag-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+    margin-bottom: 0.35rem;
+  }
+  .chip {
+    font-family: "Barlow Condensed", sans-serif;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-size: 0.68rem;
+    padding: 0.18rem 0.5rem 0.14rem;
+    border-radius: 3px;
+  }
+  .chip.critical { color: var(--sev-critical); background: var(--sev-critical-bg); }
+  .chip.high     { color: var(--sev-high);     background: var(--sev-high-bg); }
+  .chip.medium   { color: var(--sev-medium);   background: var(--sev-medium-bg); }
+  .chip.low      { color: var(--sev-low);      background: var(--sev-low-bg); }
+  .chip.good     { color: var(--sev-good);     background: var(--sev-good-bg); }
+
+  .flag-title {
+    font-weight: 600;
+    font-size: 1.01rem;
+  }
+  .flag p {
+    margin: 0.3rem 0 0;
+    font-size: 0.94rem;
+    color: var(--text);
+  }
+  .flag p + p { margin-top: 0.5rem; }
+  .cite {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    background: var(--surface-2);
+    padding: 0.1rem 0.4rem;
+    border-radius: 3px;
+    white-space: nowrap;
+  }
+
+  /* ---------- Search proposal (two-up) ---------- */
+  .search-answer {
+    font-size: 1.02rem;
+    margin: 0 0 1.3rem;
+    max-width: 68ch;
+  }
+  .search-answer strong { color: var(--accent-text); }
+  .options {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+  }
+  @media (max-width: 700px) {
+    .options { grid-template-columns: 1fr; }
+  }
+  .option {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.2rem 1.3rem 1.35rem;
+    display: flex;
+    flex-direction: column;
+  }
+  .option.primary { border-color: var(--accent); box-shadow: var(--shadow); }
+  .option-kicker {
+    font-family: "Barlow Condensed", sans-serif;
+    text-transform: uppercase;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    margin-bottom: 0.35rem;
+  }
+  .option.primary .option-kicker { color: var(--accent-text); }
+  .option h3 {
+    font-family: "Barlow Condensed", sans-serif;
+    font-size: 1.3rem;
+    font-weight: 700;
+    margin: 0 0 0.55rem;
+  }
+  .option p { font-size: 0.92rem; margin: 0 0 0.6rem; }
+  .option ul { margin: 0 0 0.6rem; padding-left: 1.15rem; font-size: 0.9rem; }
+  .option li { margin-bottom: 0.3rem; }
+  .option .verdict {
+    margin-top: auto;
+    padding-top: 0.7rem;
+    border-top: 1px dashed var(--border);
+    font-size: 0.85rem;
+    color: var(--text-muted);
+  }
+  .query-example {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 0.85rem;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.7rem 0.9rem;
+    margin: 0 0 1.2rem;
+    color: var(--text);
+  }
+  .query-example .q { color: var(--accent-text); }
+
+  footer.page {
+    margin-top: 3rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: 0.85rem;
+  }
+</style>
+
+<div class="wrap">
+
+  <header class="page">
+    <div class="eyebrow">Site Audit &amp; Roadmap</div>
+    <h1 class="title">NFLToss.com: usability, mobile &amp; monetization audit</h1>
+    <p class="dek">A full pass across the Next.js app — one confirmed bug fix, a mobile pass, a findability review, a performance/architecture read, and a monetization-readiness check. Ordered so the foundational fixes come before the ones that depend on them.</p>
+    <div class="meta-row">
+      <span>SCOPE: full app review</span>
+      <span>EXCLUDED: SEO (next pass)</span>
+      <span>METHOD: static code review, no build run</span>
+    </div>
+  </header>
+
+  <div class="scoreboard">
+    <div class="tile">
+      <div class="tile-label">Records Matrix bug</div>
+      <div class="tile-value good">Diagnosed</div>
+      <div class="tile-sub">Root cause confirmed, isolated fix</div>
+    </div>
+    <div class="tile">
+      <div class="tile-label">Data per page load</div>
+      <div class="tile-value critical">~4&nbsp;MB</div>
+      <div class="tile-sub">Unfiltered, fetched on every route</div>
+    </div>
+    <div class="tile">
+      <div class="tile-label">Mobile issues flagged</div>
+      <div class="tile-value">4</div>
+      <div class="tile-sub">2 high-impact, on data-heavy views</div>
+    </div>
+    <div class="tile">
+      <div class="tile-label">Visitor analytics</div>
+      <div class="tile-value critical">None</div>
+      <div class="tile-sub">Needed before any ad/partner pitch</div>
+    </div>
+  </div>
+
+  <section class="category">
+    <h2 class="section-title">Recommended order of attack</h2>
+    <p class="section-note">Everything below is grouped by theme for reference, but this is the sequence that makes sense to build in — several later fixes are cheap only because an earlier one already did the hard part.</p>
+    <ol class="attack">
+      <li><div><strong>Fix the Team Performance Matrix filter bug.</strong><span class="why">Small, isolated, already root-caused below — ship this first, independently of everything else.</span></div></li>
+      <li><div><strong>Install visitor analytics today.</strong><span class="why">Costs an hour. Every day without it is baseline traffic data you can never get back, and you'll want a real history before pitching any ad or partnership deal.</span></div></li>
+      <li><div><strong>Port Records / Matchup / Analytics to the server-side data pattern already used by the article and team pages.</strong><span class="why">This one architectural fix is the prerequisite for the mobile speed fix, the loading-state/CLS fix, and a fast search feature — do it before the next three items.</span></div></li>
+      <li><div><strong>Fix the two high-impact mobile layouts.</strong><span class="why">The matrix chart and the tie-comparison grid are the two places the app visibly breaks on a phone.</span></div></li>
+      <li><div><strong>Ship a real search entry point.</strong><span class="why">Directly answers the "can't find my data" complaint, and makes good on a search schema the site already claims to Google but doesn't actually have.</span></div></li>
+      <li><div><strong>Then: monetization moves.</strong><span class="why">Ad slots and email capture, once you have a few weeks of analytics to know where traffic actually is.</span></div></li>
+      <li><div><strong>Then: the SEO pass.</strong><span class="why">Deliberately last, as agreed — the articles system and sitemap already give it a real foundation to build on.</span></div></li>
+    </ol>
+  </section>
+
+  <section class="category" id="bug">
+    <h2 class="section-title">The reported bug <span class="section-tag">Team Performance Matrix</span></h2>
+    <p class="section-note">Confirmed independently by two separate passes through the code — same root cause found both times.</p>
+
+    <div class="flag" data-sev="good">
+      <div class="flag-head">
+        <span class="chip good">Root cause found</span>
+        <span class="flag-title">The matrix reads from a data path the filters never touch</span>
+      </div>
+      <p>The scatter chart in <span class="cite">components/records/RecordsView.tsx:826-967</span> is bound to a <span class="cite">teamStats</span> prop, computed once in <span class="cite">app/records/page.tsx:27-30</span> from the raw, unfiltered toss history. Every other chart and card on the page instead reads from <span class="cite">filteredTosses</span> — local state inside <span class="cite">RecordsView</span> (lines 29-32, 55-78) that the season and game-type filters actually update. The two paths were simply never connected: <span class="cite">page.tsx</span> has no way to know a filter changed, because that state lives one level down and was never lifted up.</p>
+      <p><strong>Fix:</strong> drop the <span class="cite">teamStats</span> prop entirely (it's used nowhere outside <span class="cite">RecordsView.tsx:833-839</span> and <span class="cite">:937</span>), and inside <span class="cite">RecordsView</span> compute <span class="cite">const filteredTeamStats = useMemo(() =&gt; calculateTeamStats(filteredTosses, games, getGameForToss), [filteredTosses, games, getGameForToss])</span>. <span class="cite">calculateTeamStats</span> (<span class="cite">lib/calculations.ts:30</span>) already accepts any toss array — this is a drop-in swap, no signature change.</p>
+    </div>
+  </section>
+
+  <section class="category" id="architecture">
+    <h2 class="section-title">Data architecture <span class="section-tag">the foundational issue</span></h2>
+    <p class="section-note">This is the single change that pays off the most elsewhere — mobile speed, loading jank, and ad viewability all trace back to it.</p>
+
+    <div class="flag" data-sev="critical">
+      <div class="flag-head">
+        <span class="chip critical">Critical</span>
+        <span class="flag-title">Every route fetches the full dataset, unfiltered, client-side</span>
+      </div>
+      <p><span class="cite">contexts/DataContext.tsx</span> wraps the entire app from the root layout, and on mount fetches all coin tosses (~4&nbsp;MB, <span class="cite">select=*</span>, no limit), all games, and all teams via <span class="cite">lib/supabase.ts:18-43</span> — hand-rolled <span class="cite">fetch</span> calls, no SDK caching, no pagination. Because the provider sits in <span class="cite">app/layout.tsx</span>, this fires on <em>every</em> page load site-wide, including pages that never read the data. No filter anywhere ever triggers a new query — everything is a client-side array pass over that one in-memory copy, which is only a sound pattern if the initial payload is small. Here it's the opposite.</p>
+    </div>
+
+    <div class="flag" data-sev="high">
+      <div class="flag-head">
+        <span class="chip high">High</span>
+        <span class="flag-title">The fix already exists elsewhere in this codebase</span>
+      </div>
+      <p><span class="cite">lib/supabase-server.ts</span> is well-built by comparison: field-limited queries (one comment notes ~500&nbsp;KB vs. ~4&nbsp;MB for the same data), per-team filtered queries, and <span class="cite">revalidate: 86400</span> caching throughout. It's already what powers the article and team pages correctly. Records, Matchup Explorer, and Analytics are the three views still on the client-fetch path — porting them to the server pattern is the single highest-leverage fix in this whole review.</p>
+    </div>
+
+    <div class="flag" data-sev="medium">
+      <div class="flag-head">
+        <span class="chip medium">Medium</span>
+        <span class="flag-title">Recharts likely isn't code-split</span>
+      </div>
+      <p><span class="cite">components/shared/LazyChart.tsx</span> is a solid IntersectionObserver wrapper that defers when a chart <em>renders</em>, but nothing indicates the <span class="cite">recharts</span> import itself goes through <span class="cite">next/dynamic</span> — so the library likely still ships in the initial JS bundle for any page that imports a chart component. Worth wrapping chart imports in <span class="cite">next/dynamic(() =&gt; import(...), &#123; ssr: false &#125;)</span>.</p>
+    </div>
+  </section>
+
+  <section class="category" id="mobile">
+    <h2 class="section-title">Mobile</h2>
+    <p class="section-note">The nav and modals already handle small screens reasonably well — the breakage is concentrated in two data-dense views.</p>
+
+    <div class="flag" data-sev="high">
+      <div class="flag-head">
+        <span class="chip high">High</span>
+        <span class="flag-title">The matrix chart is a fixed 600px on every screen size</span>
+      </div>
+      <p><span class="cite">RecordsView.tsx:851</span> hardcodes <span class="cite">height: '600px'</span> with 30×30px team-logo markers as the only tap targets (<span class="cite">:949-957</span>). On a 375px phone that's a cramped chart with tiny, hard-to-hit points. Reduce height and enlarge markers at the <span class="cite">sm:</span> breakpoint, or swap to a simple sorted list below <span class="cite">md:</span>.</p>
+    </div>
+
+    <div class="flag" data-sev="high">
+      <div class="flag-head">
+        <span class="chip high">High</span>
+        <span class="flag-title">Multi-team tie comparisons squeeze into unreadable columns</span>
+      </div>
+      <p><span class="cite">RecordsView.tsx:342</span> — <span class="cite">gridTemplateColumns: repeat(teamList.length, 1fr)</span> has no responsive override. A 3- or 4-way tie renders that many squeezed columns even on a phone. Force single-column stacking below <span class="cite">md:</span>.</p>
+    </div>
+
+    <div class="flag" data-sev="medium">
+      <div class="flag-head">
+        <span class="chip medium">Medium</span>
+        <span class="flag-title">Matchup detail grid has no responsive variant</span>
+      </div>
+      <p><span class="cite">components/matchup/MatchupDetails.tsx:127</span> — <span class="cite">grid-cols-3</span> with no breakpoint override. Worth checking on an actual 375px viewport; likely cramped for anything but the shortest labels.</p>
+    </div>
+
+    <div class="flag" data-sev="good">
+      <div class="flag-head">
+        <span class="chip good">Already solid</span>
+        <span class="flag-title">Nav and modals are in good shape</span>
+      </div>
+      <p><span class="cite">Navbar.tsx</span> uses an icon-only mode below <span class="cite">md:</span> with proper 44px touch targets rather than squeezing labels — a reasonable pattern with only 3 destinations, not worth rebuilding. <span class="cite">GameDetailModal.tsx:138</span> (<span class="cite">max-w-md w-full</span> inside a padded backdrop) already shrinks safely to small viewports.</p>
+    </div>
+  </section>
+
+  <section class="category" id="findability">
+    <h2 class="section-title">Findability</h2>
+    <p class="section-note">This is the code-level shape of the "I can't find my data" complaint.</p>
+
+    <div class="flag" data-sev="high">
+      <div class="flag-head">
+        <span class="chip high">High</span>
+        <span class="flag-title">Zero search or lookup entry point anywhere on the site</span>
+      </div>
+      <p>The nav (<span class="cite">Navbar.tsx</span>) has exactly three destinations — Team Analytics, Records &amp; Streaks, Matchup Explorer — and there is no search box, no team picker, no "jump to" affordance anywhere, including the homepage. A visitor with one specific question has to guess which of three sections holds the answer, then dig through that section's filters. This is the direct cause of the complaint.</p>
+    </div>
+
+    <div class="flag" data-sev="high">
+      <div class="flag-head">
+        <span class="chip high">High</span>
+        <span class="flag-title">The site already tells Google it's searchable — it isn't</span>
+      </div>
+      <p><span class="cite">app/layout.tsx:81-88</span> declares a schema.org <span class="cite">SearchAction</span> pointing at <span class="cite">/matchup</span>. That's a structured-data promise to search engines that a query interface exists there. It doesn't. Either build the real thing (see the proposal below) or remove the claim — right now it's a small SEO-honesty gap on top of the UX gap.</p>
+    </div>
+
+    <div class="flag" data-sev="medium">
+      <div class="flag-head">
+        <span class="chip medium">Medium</span>
+        <span class="flag-title">No team shortcut on the homepage</span>
+      </div>
+      <p><span class="cite">app/page.tsx:353-372</span> surfaces three generic section cards. The site is otherwise organized around all 32 teams via <span class="cite">/team/[abbreviation]</span>, but nothing on the homepage helps a visitor jump straight to their own team.</p>
+    </div>
+  </section>
+
+  <section class="category" id="ux">
+    <h2 class="section-title">General UX</h2>
+    <p class="section-note">Worth calling out what's already working, not just what isn't — the baseline here is better than average.</p>
+
+    <div class="flag" data-sev="good">
+      <div class="flag-head">
+        <span class="chip good">Working well</span>
+        <span class="flag-title">Accessibility and error-state basics are already above average</span>
+      </div>
+      <p>Skip-to-content link and aria-labeled icon buttons in <span class="cite">app/layout.tsx</span>; a real focus trap with Escape handling and focus restoration in <span class="cite">GameDetailModal.tsx:19-52</span>; polished, on-brand <span class="cite">error.tsx</span> and <span class="cite">not-found.tsx</span> pages with actual recovery actions instead of dead ends. Homepage loading states use proper skeleton pulses tied to the data-loading flag, not blank flashes.</p>
+    </div>
+
+    <div class="flag" data-sev="medium">
+      <div class="flag-head">
+        <span class="chip medium">Medium</span>
+        <span class="flag-title">Analytics (and likely Records) still show a full-page loading swap</span>
+      </div>
+      <p><span class="cite">app/analytics/page.tsx:111-117</span> blocks on a full-page "Loading data..." state until the client fetch resolves, then swaps in all the real content at once — a large, unavoidable layout shift on first load. This is a direct symptom of the data-fetch issue above and will largely resolve once that's ported to the server pattern.</p>
+    </div>
+  </section>
+
+  <section class="category" id="monetization">
+    <h2 class="section-title">Monetization readiness</h2>
+    <p class="section-note">The content foundation is genuinely good. The traffic-measurement foundation doesn't exist yet.</p>
+
+    <div class="flag" data-sev="critical">
+      <div class="flag-head">
+        <span class="chip critical">Critical</span>
+        <span class="flag-title">No visitor analytics installed, anywhere</span>
+      </div>
+      <p>No GA, Vercel Analytics, Plausible, or any other tracking in <span class="cite">app/layout.tsx</span>. Note: <span class="cite">/analytics</span> is a user-facing stats tool (season/team filters over toss data), not the site owner's own traffic dashboard — so there is currently no visibility into who's visiting or what they use. Any ad network or partnership conversation will ask for traffic history; the sooner this goes in, the sooner that history starts accumulating.</p>
+    </div>
+
+    <div class="flag" data-sev="good">
+      <div class="flag-head">
+        <span class="chip good">Real asset</span>
+        <span class="flag-title">The articles system is genuine content-marketing infrastructure</span>
+      </div>
+      <p>Six live articles (<span class="cite">app/articles/[slug]/page.tsx</span>), each server-rendered from real Supabase data rather than hardcoded, each with per-article <span class="cite">generateMetadata</span> (title/description/keywords/OG image) and <span class="cite">Article</span> + <span class="cite">BreadcrumbList</span> JSON-LD via <span class="cite">ArticleShell.tsx</span>. Because articles compute from live data, adding new ones is cheap — this is a real foundation for content-driven traffic and partnership pitches, not a stub feature.</p>
+    </div>
+
+    <div class="flag" data-sev="low">
+      <div class="flag-head">
+        <span class="chip low">Clean slate</span>
+        <span class="flag-title">No ad slots, affiliate links, or email capture yet</span>
+      </div>
+      <p>Nothing to undo here — whenever you're ready to add any of these, there's no legacy implementation in the way. <span class="cite">app/sitemap.ts</span> already covers the homepage, analytics, records, matchup, all 32 team pages, and all 6 articles, which gives the later SEO pass a real starting point too.</p>
+    </div>
+  </section>
+
+  <section class="category" id="search">
+    <h2 class="section-title">The open-ended search question</h2>
+    <p class="search-answer">Yes — and the right first version is considerably simpler than it sounds. A question like:</p>
+    <div class="query-example"><span class="q">"How many coin tosses have the Buffalo Bills won on the road in New England since 2015?"</span></div>
+    <p class="search-answer">breaks cleanly into recognizable parts — a team, a home/away qualifier, an opponent, a year range, an outcome. That's exactly the shape of filter the Matchup Explorer and Analytics pages already query for server-side. The two ways to build this differ mainly in how that translation from sentence to query happens.</p>
+
+    <div class="options">
+      <div class="option primary">
+        <div class="option-kicker">Build this first</div>
+        <h3>Guided smart search</h3>
+        <p>A single search box with a lightweight parser — no ML, no API calls. It recognizes a fixed vocabulary: 32 team names/abbreviations/nicknames, qualifiers like <em>home / road / vs / since / before / between</em>, and outcomes like <em>won / lost / deferred / received / kicked</em>.</p>
+        <ul>
+          <li>Matched tokens map directly onto the query parameters <span class="cite">lib/supabase-server.ts</span> already supports</li>
+          <li>Answers render as a one-line result plus the supporting game list, or pre-fill Matchup Explorer's filters</li>
+          <li>Fixes the findability gap directly, and actually delivers on the <span class="cite">SearchAction</span> schema already claimed above</li>
+        </ul>
+        <div class="verdict">Small build. Reuses infrastructure that already exists. No ongoing per-query cost.</div>
+      </div>
+      <div class="option">
+        <div class="option-kicker">Consider later</div>
+        <h3>LLM-backed free text</h3>
+        <p>Send the question to an LLM using function-calling against a small set of whitelisted query functions (e.g. <span class="cite">get_team_record(team, homeAway, opponent, dateRange, outcome)</span>) — not raw SQL generation, which is a real injection/abuse surface.</p>
+        <ul>
+          <li>Handles typos, odd phrasing, and compound questions the guided parser can't</li>
+          <li>Adds real per-query cost, latency, and an abuse surface to guard against</li>
+          <li>Only worth it once usage data says people want free text over clicking filters</li>
+        </ul>
+        <div class="verdict">Ship after Option 1, and only if search analytics justify it.</div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="page">
+    Static code review of the Next.js app in <span class="cite">nfl-coin-toss-app</span> — no build was run, no code was changed. SEO is intentionally out of scope for this pass.
+  </footer>
+
+</div>

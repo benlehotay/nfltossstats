@@ -3,6 +3,7 @@
 import { useState, memo } from 'react';
 import Image from 'next/image';
 import { formatGameDate } from '@/lib/calculations';
+import { formatWeekLabelCompact } from '@/lib/tossUtils';
 import { Toss, Game, Team } from '@/lib/types';
 
 interface MatchupDetailsProps {
@@ -124,7 +125,7 @@ const MatchupDetails = memo(function MatchupDetails({
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-4 mb-6">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
         <div
           className="rounded-lg p-6 text-center"
           style={{
@@ -196,7 +197,7 @@ const MatchupDetails = memo(function MatchupDetails({
                       {toss.game_date && formatGameDate(toss.game_date)}
                     </div>
                     <div className="text-[10px] text-gray-600 mt-0.5 leading-tight">
-                      {toss.season} · Wk {toss.week}
+                      {toss.season} · {formatWeekLabelCompact(toss)}
                       {isOT && <span className="text-yellow-400 ml-1">OT</span>}
                     </div>
                   </div>

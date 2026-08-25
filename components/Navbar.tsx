@@ -4,9 +4,11 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 const navLinks = [
+  { href: '/this-week', label: 'This Week',        icon: '🗓️' },
   { href: '/analytics', label: 'Team Analytics',   icon: '📋' },
   { href: '/records',   label: 'Records & Streaks', icon: '🏆' },
   { href: '/matchup',   label: 'Matchup Explorer',  icon: '⚔️' },
+  { href: '/search',    label: 'Search',            icon: '🔍' },
 ];
 
 export default function Navbar() {

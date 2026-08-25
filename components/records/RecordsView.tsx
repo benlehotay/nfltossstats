@@ -1,28 +1,40 @@
 'use client';
 
-import { useState, useEffect, useMemo, memo } from 'react';
+import { useState, useEffect, useMemo, memo, type CSSProperties } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   LineChart, Line, ScatterChart, Scatter,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine
 } from 'recharts';
-import { Toss, Game, Team, TeamStat } from '@/lib/types';
-import { formatGameDate, calculateAllRecords } from '@/lib/calculations';
+import { Toss, Game, Team } from '@/lib/types';
+import { SITE_URL } from '@/lib/config';
+import { formatGameDate, calculateAllRecords, calculateTeamStats } from '@/lib/calculations';
+import { formatWeekLabel, formatWeekLabelCompact } from '@/lib/tossUtils';
 import LazyChart from '@/components/shared/LazyChart';
 import GameDetailModal from '@/components/team/GameDetailModal';
+import ShareButton from '@/components/shared/ShareButton';
 
 interface RecordsViewProps {
   tosses: Toss[];
   games: Game[];
   teams: Team[];
-  teamStats: TeamStat[];
-  getTeamData: (abbr: string) => Team | undefined;
-  getGameForToss: (toss: Toss) => Game | undefined;
-  onTeamClick: (abbr: string) => void;
 }
 
 const RecordsView = memo(function RecordsView({
-  tosses, games, teams, teamStats, getTeamData, getGameForToss, onTeamClick
+  tosses, games, teams
 }: RecordsViewProps) {
+  const router = useRouter();
+  const onTeamClick = (abbr: string) => router.push(`/team/${abbr}`);
+
+  const getTeamData = useMemo(() => {
+    const map = new Map(teams.map(t => [t.abbreviation, t]));
+    return (abbr: string) => map.get(abbr);
+  }, [teams]);
+
+  const getGameForToss = useMemo(() => {
+    const map = new Map(games.map(g => [String(g.game_id), g]));
+    return (toss: Toss) => map.get(String(toss.game_id));
+  }, [games]);
   const [expandedRecord, setExpandedRecord] = useState<string | null>(null);
 
   // Filter state
@@ -81,6 +93,13 @@ const RecordsView = memo(function RecordsView({
   const records = useMemo(() =>
     calculateAllRecords(filteredTosses, games, getGameForToss, teams),
     [filteredTosses, games, getGameForToss, teams]
+  );
+
+  // Team Performance Matrix stats - must come from the same filtered data as
+  // everything else on the page, so it actually reacts to the season/game-type filters
+  const filteredTeamStats = useMemo(() =>
+    calculateTeamStats(filteredTosses, games, getGameForToss),
+    [filteredTosses, games, getGameForToss]
   );
 
   // Calculate NFL-wide statistics for visualizations
@@ -281,12 +300,18 @@ const RecordsView = memo(function RecordsView({
     const [clickedGame, setClickedGame] = useState<any>(null);
 
     return (
-      <div className="bg-[#1a1f3a] rounded-xl border border-gray-800 overflow-hidden">
+      <div className="relative bg-[#1a1f3a] rounded-xl border border-gray-800 overflow-hidden">
+        <ShareButton
+          title="NFLTossStats.com"
+          text={`${title}: ${value}${teamList.length ? ` — ${teamList.join('/')}` : ''}`}
+          url={`${SITE_URL}/records`}
+          className="absolute top-4 right-4 z-10 px-2.5 py-1 bg-[#0f172a]/80 border border-gray-700 hover:border-gray-500 text-gray-300 text-[10px] font-medium rounded-lg transition"
+        />
         <button
           onClick={() => setExpandedRecord(isExpanded ? null : recordKey)}
           className="w-full p-6 hover:bg-[#0f172a] transition text-left"
         >
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-2 mb-4 pr-16">
             <h3 className="text-sm font-bold text-gray-400 uppercase">{title}</h3>
             <span className="text-gray-400 text-sm">{isExpanded ? '▼' : '▶'}</span>
           </div>
@@ -339,7 +364,10 @@ const RecordsView = memo(function RecordsView({
                     <h4 className="text-sm font-bold text-gray-400 uppercase mb-4">
                       Streak Games Comparison
                     </h4>
-                    <div className="grid gap-6" style={{ gridTemplateColumns: `repeat(${teamList.length}, 1fr)` }}>
+                    <div
+                      className="grid gap-6 grid-cols-1 md:[grid-template-columns:repeat(var(--tie-cols),1fr)]"
+                      style={{ '--tie-cols': teamList.length } as CSSProperties}
+                    >
                       {teamList.map(t => (
                         <div key={t}>
                           <div className="text-center mb-3">
@@ -384,9 +412,7 @@ const RecordsView = memo(function RecordsView({
                                       regularTossWon: toss.toss_type === 'Regular' ? teamWonToss : null,
                                       otTossWon: toss.toss_type === 'Overtime' ? teamWonToss : null,
                                       hasOT: false,
-                                      title: toss.game_type === 'Postseason' ? (toss.round_name || `Playoff Week ${toss.week}`) :
-                                             toss.game_type === 'Preseason' ? `Pre Week ${toss.week}` :
-                                             `Week ${toss.week}`,
+                                      title: formatWeekLabel(toss),
                                       season: toss.season,
                                       week: toss.week
                                     });
@@ -396,7 +422,7 @@ const RecordsView = memo(function RecordsView({
                                 >
                                   <div className="w-20 flex-shrink-0">
                                     <div className="text-[11px] font-semibold text-gray-300 tabular-nums leading-tight">{toss.game_date ? formatGameDate(toss.game_date) : '—'}</div>
-                                    <div className="text-[10px] text-gray-600 mt-0.5 leading-tight">{toss.season} · Wk {toss.week}</div>
+                                    <div className="text-[10px] text-gray-600 mt-0.5 leading-tight">{toss.season} · {formatWeekLabelCompact(toss)}</div>
                                   </div>
                                   <div className="flex-1 min-w-0">
                                     <span className={`text-xs font-bold ${teamWonToss ? 'text-green-400' : 'text-red-400'}`}>{toss.winner}</span>
@@ -475,9 +501,7 @@ const RecordsView = memo(function RecordsView({
                                 regularTossWon: toss.toss_type === 'Regular' ? teamWonToss : null,
                                 otTossWon: toss.toss_type === 'Overtime' ? teamWonToss : null,
                                 hasOT: false,
-                                title: toss.game_type === 'Postseason' ? (toss.round_name || `Playoff Week ${toss.week}`) :
-                                       toss.game_type === 'Preseason' ? `Pre Week ${toss.week}` :
-                                       `Week ${toss.week}`,
+                                title: formatWeekLabel(toss),
                                 season: toss.season,
                                 week: toss.week
                               });
@@ -488,7 +512,7 @@ const RecordsView = memo(function RecordsView({
                             <div className="w-20 flex-shrink-0">
                               <div className="text-[11px] font-semibold text-gray-300 tabular-nums leading-tight">{toss.game_date ? formatGameDate(toss.game_date) : '—'}</div>
                               <div className="text-[10px] text-gray-600 mt-0.5 leading-tight">
-                                {toss.season} · Wk {toss.week}
+                                {toss.season} · {formatWeekLabelCompact(toss)}
                                 {isOT && <span className="text-yellow-400 ml-1">OT</span>}
                               </div>
                             </div>
@@ -825,13 +849,21 @@ const RecordsView = memo(function RecordsView({
         {/* Team Performance Quadrant Visualization */}
         <LazyChart fallbackHeight="660px">
           <div className="bg-[#1a1f3a] p-6 rounded-xl border border-gray-800">
-            <h3 className="text-xl font-bold text-white mb-2">Team Performance Matrix</h3>
+            <div className="flex items-start justify-between gap-4 mb-2">
+              <h3 className="text-xl font-bold text-white">Team Performance Matrix</h3>
+              <ShareButton
+                title="NFLTossStats.com"
+                text="Team Performance Matrix — Toss Success vs Game Success on NFLTossStats.com"
+                url={`${SITE_URL}/records`}
+                className="flex-shrink-0 px-2.5 py-1 bg-[#0f172a] border border-gray-700 hover:border-gray-500 text-gray-300 text-[10px] font-medium rounded-lg transition"
+              />
+            </div>
             <p className="text-sm text-gray-400 mb-6">Toss Success vs Game Success - See which teams are blessed, cursed, lucky, or doomed</p>
 
             {/* Calculate dynamic axis ranges based on data */}
             {(() => {
-              const tossWinPcts = teamStats.map(t => t.tossWinPct);
-              const gameWinPcts = teamStats.map(t => t.gameWinPct);
+              const tossWinPcts = filteredTeamStats.map(t => t.tossWinPct);
+              const gameWinPcts = filteredTeamStats.map(t => t.gameWinPct);
 
               const minToss = Math.min(...tossWinPcts);
               const maxToss = Math.max(...tossWinPcts);
@@ -848,9 +880,9 @@ const RecordsView = memo(function RecordsView({
               const yMax = Math.min(100, Math.ceil(maxGame + gamePadding));
 
               return (
-                <div className="w-full" style={{ height: '600px' }}>
+                <div className="w-full h-[420px] sm:h-[600px]">
                   <ResponsiveContainer width="100%" height="100%">
-                    <ScatterChart margin={{ top: 40, right: 40, bottom: 40, left: 40 }}>
+                    <ScatterChart margin={{ top: 30, right: 20, bottom: 30, left: 20 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
                       <XAxis
                         type="number"
@@ -934,7 +966,7 @@ const RecordsView = memo(function RecordsView({
                       />
 
                       <Scatter
-                        data={teamStats.map(team => ({
+                        data={filteredTeamStats.map(team => ({
                           ...team,
                           // Add jitter to prevent overlap
                           tossWinPct: team.tossWinPct + (Math.random() - 0.5) * 2,
@@ -946,15 +978,18 @@ const RecordsView = memo(function RecordsView({
                           if (!teamData?.logo_url) return <g />;
 
                           return (
-                            <image
-                              x={cx - 15}
-                              y={cy - 15}
-                              width={30}
-                              height={30}
-                              href={teamData.logo_url}
-                              style={{ cursor: 'pointer' }}
-                              onClick={() => onTeamClick(payload.abbr)}
-                            />
+                            <g style={{ cursor: 'pointer' }} onClick={() => onTeamClick(payload.abbr)}>
+                              {/* Invisible larger hit area so the tap target meets ~40px on touch screens without growing the logo itself */}
+                              <circle cx={cx} cy={cy} r={20} fill="transparent" />
+                              <image
+                                x={cx - 15}
+                                y={cy - 15}
+                                width={30}
+                                height={30}
+                                href={teamData.logo_url}
+                                style={{ pointerEvents: 'none' }}
+                              />
+                            </g>
                           );
                         }}
                       />

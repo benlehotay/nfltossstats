@@ -3,7 +3,8 @@
 import React, { useState, memo } from 'react';
 import { useRouter } from 'next/navigation';
 import { calculateOpponentStatsForTeam, formatGameDate } from '@/lib/calculations';
-import { Toss, Game, Team, TeamStat } from '@/lib/types';
+import { formatWeekLabel, formatWeekLabelCompact } from '@/lib/tossUtils';
+import { Toss, Game, Team, TeamStat, ClickedGame } from '@/lib/types';
 import GameDetailModal from '@/components/team/GameDetailModal';
 
 interface AnalyticsViewProps {
@@ -27,7 +28,7 @@ const AnalyticsView = memo(function AnalyticsView({
 }: AnalyticsViewProps) {
   const [expandedTeam, setExpandedTeam] = useState<string | null>(null);
   const [expandedOpponent, setExpandedOpponent] = useState<string | null>(null);
-  const [clickedGame, setClickedGame] = useState<any>(null);
+  const [clickedGame, setClickedGame] = useState<ClickedGame | null>(null);
   const [tableView, setTableView] = useState<'table' | 'streaks'>('table');
 
   // Opponent sorting state - separate for each expanded team
@@ -470,9 +471,7 @@ const AnalyticsView = memo(function AnalyticsView({
                                                               regularTossWon: toss.toss_type === 'Regular' ? teamWonToss : null,
                                                               otTossWon: toss.toss_type === 'Overtime' ? teamWonToss : null,
                                                               hasOT: isOT,
-                                                              title: toss.game_type === 'Postseason' ? (toss.round_name || `Playoff Week ${toss.week}`) :
-                                                                     toss.game_type === 'Preseason' ? `Pre Week ${toss.week}` :
-                                                                     `Week ${toss.week}`,
+                                                              title: formatWeekLabel(toss),
                                                               season: toss.season,
                                                               week: toss.week
                                                             });
@@ -483,7 +482,7 @@ const AnalyticsView = memo(function AnalyticsView({
                                                               {toss.game_date && formatGameDate(toss.game_date)}
                                                             </div>
                                                             <div className="text-[10px] text-gray-600 mt-0.5 leading-tight">
-                                                              {toss.season} · Wk {toss.week}
+                                                              {toss.season} · {formatWeekLabelCompact(toss)}
                                                               {isOT && <span className="text-yellow-400 ml-1">OT</span>}
                                                             </div>
                                                           </div>

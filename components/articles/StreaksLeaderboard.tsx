@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import ArticleDataTable, { TeamCell, ColumnDef } from './ArticleDataTable';
 import { ActiveStreak } from '@/lib/articleUtils';
+import { formatWeekLabelCompact } from '@/lib/tossUtils';
 
 interface StreaksLeaderboardProps {
   streaks: ActiveStreak[];
@@ -67,7 +68,7 @@ export default function StreaksLeaderboard({ streaks, firstSeason }: StreaksLead
       header: 'Last Toss',
       accessor: row => (
         <span className="text-gray-500 text-xs tabular-nums">
-          {row.lastSeason} Wk {row.lastWeek}
+          {row.lastSeason} {formatWeekLabelCompact({ game_type: row.lastGameType, week: row.lastWeek, round_name: row.lastRoundName })}
         </span>
       ),
       className: 'text-right',

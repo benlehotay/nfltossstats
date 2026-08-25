@@ -79,6 +79,8 @@ export interface ActiveStreak {
   direction: 'W' | 'L';
   lastSeason: number;
   lastWeek: number;
+  lastGameType: string;
+  lastRoundName?: string;
 }
 
 export function computeActiveStreaks(tosses: TossLite[], teams: Team[]): ActiveStreak[] {
@@ -125,6 +127,8 @@ export function computeActiveStreaks(tosses: TossLite[], teams: Team[]): ActiveS
       direction: lastWon ? 'W' : 'L',
       lastSeason: last.season,
       lastWeek: last.week,
+      lastGameType: last.game_type,
+      lastRoundName: last.round_name,
     });
   });
 

@@ -49,6 +49,18 @@ export interface TeamStat {
   currentStreak: number;
 }
 
+/** Shape of the object passed to GameDetailModal when a game row is clicked. */
+export interface ClickedGame extends Toss {
+  game: Game | undefined;
+  opponent: string;
+  gameResult: 'won' | 'lost' | 'tie' | null;
+  regularTossWon: boolean | null;
+  otTossWon: boolean | null;
+  hasOT: boolean;
+  title: string;
+  tosses?: Toss[];
+}
+
 export interface OpponentStat {
   abbr: string;
   totalMatchups: number;

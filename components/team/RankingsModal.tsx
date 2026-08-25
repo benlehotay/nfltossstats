@@ -1,5 +1,6 @@
 'use client';
 
+import { useRef, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { TeamRankEntry } from '@/lib/teamSummary';
@@ -26,6 +27,40 @@ export default function RankingsModal({
   getValue,
   formatValue,
 }: RankingsModalProps) {
+  const modalRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    previousFocusRef.current = document.activeElement as HTMLElement;
+    const el = modalRef.current;
+    if (el) el.focus();
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { onClose(); return; }
+      if (e.key !== 'Tab' || !el) return;
+
+      const focusable = el.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      );
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+
+      if (e.shiftKey) {
+        if (document.activeElement === first) { e.preventDefault(); last?.focus(); }
+      } else {
+        if (document.activeElement === last) { e.preventDefault(); first?.focus(); }
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      previousFocusRef.current?.focus();
+    };
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const values = rankings.map(getValue);
@@ -37,15 +72,20 @@ export default function RankingsModal({
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
       onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="rankings-modal-title"
     >
       <div
-        className="w-full max-w-sm bg-[#0f172a] border border-gray-700/50 rounded-2xl shadow-2xl overflow-hidden"
+        ref={modalRef}
+        tabIndex={-1}
+        className="w-full max-w-sm bg-[#0f172a] border border-gray-700/50 rounded-2xl shadow-2xl overflow-hidden outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-start justify-between px-5 pt-5 pb-3 border-b border-gray-800/50">
           <div>
-            <h3 className="text-base font-bold text-white">{title}</h3>
+            <h3 id="rankings-modal-title" className="text-base font-bold text-white">{title}</h3>
             <p className="text-[11px] text-gray-500 mt-0.5">{subtitle}</p>
           </div>
           <button

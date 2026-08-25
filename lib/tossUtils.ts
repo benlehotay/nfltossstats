@@ -38,6 +38,33 @@ export function compareTossesChronologically(a: TossLike, b: TossLike): number {
   return 0;
 }
 
+/** Minimal shape required by formatWeekLabel / formatWeekLabelCompact. */
+export interface WeekLabelable {
+  game_type: string;
+  week: number;
+  round_name?: string | null;
+}
+
+/**
+ * Human-readable label for where a toss falls in the season. Postseason
+ * games are identified by round, not week number — the GSIS week counter
+ * for a Divisional-round game is still "1", so showing "Week 1" for a
+ * playoff game is actively misleading. Falls back to a week number only
+ * when round_name is missing.
+ */
+export function formatWeekLabel(t: WeekLabelable): string {
+  if (t.game_type === 'Postseason') return t.round_name || `Playoff Week ${t.week}`;
+  if (t.game_type === 'Preseason') return `Pre Week ${t.week}`;
+  return `Week ${t.week}`;
+}
+
+/** Compact form for tight row subtitles: "Wild Card" / "Pre Wk 1" / "Wk 1". */
+export function formatWeekLabelCompact(t: WeekLabelable): string {
+  if (t.game_type === 'Postseason') return t.round_name || `Playoff Wk ${t.week}`;
+  if (t.game_type === 'Preseason') return `Pre Wk ${t.week}`;
+  return `Wk ${t.week}`;
+}
+
 /** Defer rate as a rounded integer percentage. Returns 0 when wins === 0. */
 export function deferRatePct(defers: number, wins: number): number {
   return wins > 0 ? Math.round((defers / wins) * 100) : 0;

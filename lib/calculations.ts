@@ -16,12 +16,23 @@ export function formatGameDate(dateString: string): string {
   });
 }
 
+interface TeamAccumulator {
+  abbr: string;
+  totalTosses: number;
+  tossWins: number;
+  defers: number;
+  receives: number;
+  history: Toss[];
+  gameWins: number;
+  gamesWithData: number;
+}
+
 export function calculateTeamStats(
   tosses: Toss[],
   games: Game[],
   getGameForToss: (toss: Toss) => Game | undefined
 ): TeamStat[] {
-  const teamMap: Record<string, any> = {};
+  const teamMap: Record<string, TeamAccumulator> = {};
 
   tosses.forEach(toss => {
     // IMPORTANT: Only count Regular tosses for team stats to avoid double-counting OT games
@@ -69,7 +80,7 @@ export function calculateTeamStats(
     });
   });
 
-  return Object.values(teamMap).map((team: any) => {
+  return Object.values(teamMap).map((team: TeamAccumulator) => {
     const tossWinPct = team.totalTosses > 0 ? Math.round((team.tossWins / team.totalTosses) * 100) : 0;
     const gameWinPct = team.gamesWithData > 0 ? Math.round((team.gameWins / team.gamesWithData) * 100) : 0;
     const deferPct = team.tossWins > 0 ? Math.round((team.defers / team.tossWins) * 100) : 0;
@@ -515,13 +526,24 @@ export function calculateAllRecords(
   };
 }
 
+interface OpponentAccumulator {
+  abbr: string;
+  totalMatchups: number;
+  totalTosses: number;
+  tossWins: number;
+  gameWins: number;
+  gamesWithData: number;
+  tossHistory: Array<{ season: number; week: number; game_date: string; toss_type: string; opponentWon: boolean }>;
+  gameIds: Set<string>;
+}
+
 // Calculate opponent stats for a single team (used in accordion expansion)
 export function calculateOpponentStatsForTeam(
   tosses: Toss[],
   teamAbbr: string,
   getGameForToss: (toss: Toss) => Game | undefined
 ) {
-  const opponentMap: Record<string, any> = {};
+  const opponentMap: Record<string, OpponentAccumulator> = {};
 
   // Sort ALL tosses chronologically, ensuring Regular comes before OT for same game
   const sortedTosses = [...tosses].filter(t => t.winner === teamAbbr || t.loser === teamAbbr)
@@ -583,7 +605,7 @@ export function calculateOpponentStatsForTeam(
   });
 
   return Object.values(opponentMap)
-    .map((opp: any) => {
+    .map((opp: OpponentAccumulator) => {
       // Calculate current streak from toss history (most recent tosses)
       let currentStreak = 0;
       if (opp.tossHistory.length > 0) {
@@ -609,13 +631,24 @@ export function calculateOpponentStatsForTeam(
     .sort((a: any, b: any) => b.totalMatchups - a.totalMatchups);
 }
 
+interface OpponentAccumulator2 {
+  abbr: string;
+  totalMatchups: number;
+  totalTosses: number;
+  tossWins: number;
+  gameWins: number;
+  gamesWithData: number;
+  gameHistory: Array<{ season: number; week: number; game_date: string; opponentWonGame: boolean }>;
+  gameIds: Set<string>;
+}
+
 // Calculate opponent stats when filtering by specific teams
 export function calculateOpponentStats(
   filteredTosses: Toss[],
   filteredTeams: { abbr: string }[],
   getGameForToss: (toss: Toss) => Game | undefined
 ) {
-  const opponentMap: Record<string, any> = {};
+  const opponentMap: Record<string, OpponentAccumulator2> = {};
 
   // Get set of filtered team abbreviations
   const filteredTeamAbbrs = new Set(filteredTeams.map(t => t.abbr));
@@ -697,7 +730,7 @@ export function calculateOpponentStats(
     }
   });
 
-  const results = Object.values(opponentMap).map((opp: any) => {
+  const results = Object.values(opponentMap).map((opp: OpponentAccumulator2) => {
     // Calculate streak from game history
     let streak = 0;
     if (opp.gameHistory.length > 0) {

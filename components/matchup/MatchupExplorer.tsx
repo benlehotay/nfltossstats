@@ -9,15 +9,23 @@ interface MatchupExplorerProps {
   tosses: Toss[];
   games: Game[];
   teams: Team[];
-  getTeamData: (abbr: string) => Team | undefined;
-  getGameForToss: (toss: Toss) => Game | undefined;
 }
 
 const MatchupExplorer = memo(function MatchupExplorer({
-  tosses, games, teams, getTeamData, getGameForToss
+  tosses, games, teams
 }: MatchupExplorerProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
+
+  const getTeamData = useMemo(() => {
+    const map = new Map(teams.map(t => [t.abbreviation, t]));
+    return (abbr: string) => map.get(abbr);
+  }, [teams]);
+
+  const getGameForToss = useMemo(() => {
+    const map = new Map(games.map(g => [String(g.game_id), g]));
+    return (toss: Toss) => map.get(String(toss.game_id));
+  }, [games]);
 
   // Initialize from URL query params
   const [team1, setTeam1] = useState(searchParams.get('team1') || '');

@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, memo } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { formatGameDate } from '@/lib/calculations';
+import { formatWeekLabel, formatWeekLabelCompact } from '@/lib/tossUtils';
 import { Toss, Game, Team } from '@/lib/types';
 import GameDetailModal from './GameDetailModal';
 
@@ -818,9 +819,7 @@ const TeamDetailView = memo(function TeamDetailView({
                         regularTossWon: toss.toss_type === 'Regular' ? isWinner : null,
                         otTossWon: toss.toss_type === 'Overtime' ? isWinner : null,
                         hasOT: toss.toss_type === 'Overtime',
-                        title: toss.game_type === 'Postseason' ? (toss.round_name || `Playoff Week ${toss.week}`) :
-                               toss.game_type === 'Preseason' ? `Pre Week ${toss.week}` :
-                               `Week ${toss.week}`,
+                        title: formatWeekLabel(toss),
                         season: toss.season,
                         week: toss.week
                       };
@@ -835,7 +834,7 @@ const TeamDetailView = memo(function TeamDetailView({
                         {toss.game_date && formatGameDate(toss.game_date)}
                       </div>
                       <div className="text-[10px] text-gray-600 mt-0.5 leading-tight">
-                        {toss.season} · Wk {toss.week}
+                        {toss.season} · {formatWeekLabelCompact(toss)}
                         {toss.toss_type === 'Overtime' && (
                           <span className="text-yellow-400 ml-1">OT</span>
                         )}
@@ -936,9 +935,7 @@ const TeamDetailView = memo(function TeamDetailView({
                         regularTossWon: regularIsWinner,
                         otTossWon: otIsWinner,
                         hasOT: !!otToss,
-                        title: regularToss.game_type === 'Postseason' ? (regularToss.round_name || `Playoff Week ${regularToss.week}`) :
-                               regularToss.game_type === 'Preseason' ? `Pre Week ${regularToss.week}` :
-                               `Week ${regularToss.week}`,
+                        title: formatWeekLabel(regularToss),
                         season: regularToss.season,
                         week: regularToss.week
                       };
@@ -953,7 +950,7 @@ const TeamDetailView = memo(function TeamDetailView({
                         {regularToss.game_date && formatGameDate(regularToss.game_date)}
                       </div>
                       <div className="text-[10px] text-gray-600 mt-0.5 leading-tight">
-                        {regularToss.season} · Wk {regularToss.week}
+                        {regularToss.season} · {formatWeekLabelCompact(regularToss)}
                         {otToss && <span className="text-yellow-400 ml-1">OT</span>}
                       </div>
                     </div>
