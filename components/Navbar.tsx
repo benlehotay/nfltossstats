@@ -15,10 +15,13 @@ export default function Navbar() {
   const pathname = usePathname();
 
   return (
-    <header className="bg-[#0f172a] border-b border-gray-800 sticky top-0 z-50 overflow-hidden">
+    <header className="bg-[#0f172a] border-b border-gray-800 sticky top-0 z-50">
 
-      {/* Scrolling yard lines — decorative */}
-      <div aria-hidden="true" className="absolute inset-0 pointer-events-none overflow-hidden opacity-[0.06]">
+      {/* Scrolling yard lines — decorative. overflow-hidden scoped to just
+          this background layer so it can never clip real header content
+          (it used to sit on the whole <header>, which silently cut off nav
+          items that didn't fit on narrow screens). */}
+      <div aria-hidden="true" className="absolute inset-0 overflow-hidden pointer-events-none opacity-[0.06]">
         <div className="yard-scroll flex h-full" style={{ width: '200%' }}>
           {[...Array(40)].map((_, i) => (
             <div key={i} className="flex-shrink-0 w-16 h-full border-r border-white" />
@@ -30,10 +33,10 @@ export default function Navbar() {
       <div aria-hidden="true" className="absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-green-500 to-transparent opacity-60" />
 
       <div className="max-w-[1600px] mx-auto px-4 md:px-6 py-3 md:py-4 relative">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3 justify-between">
 
           {/* LEFT: Coin + site name + badge pills */}
-          <Link href="/" aria-label="NFLTossStats.com — Home" className="flex items-center gap-3 md:gap-4 group">
+          <Link href="/" aria-label="NFLTossStats.com — Home" className="flex items-center gap-3 md:gap-4 group min-w-0 flex-shrink">
 
             <div style={{ perspective: '1000px' }} className="w-9 h-9 md:w-12 md:h-12 flex-shrink-0">
               <svg
@@ -97,8 +100,14 @@ export default function Navbar() {
             </div>
           </Link>
 
-          {/* RIGHT: Nav links */}
-          <nav aria-label="Main navigation" className="flex gap-1.5 md:gap-2">
+          {/* RIGHT: Nav links. flex-shrink-0 on each link + overflow-x-auto
+              on the row guarantees every destination stays reachable (via a
+              horizontal swipe if needed) rather than being squeezed or
+              clipped when there isn't room for all of them at once. */}
+          <nav
+            aria-label="Main navigation"
+            className="flex items-center gap-1.5 md:gap-2 overflow-x-auto min-w-0 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
             {navLinks.map(({ href, label, icon }) => {
               const isActive = pathname === href || (href !== '/' && pathname.startsWith(href));
               return (
@@ -108,7 +117,7 @@ export default function Navbar() {
                   aria-label={label}
                   aria-current={isActive ? 'page' : undefined}
                   style={{ fontFamily: "var(--font-barlow), sans-serif" }}
-                  className={`rounded-lg font-semibold tracking-wide transition-all duration-200 flex items-center gap-1.5
+                  className={`rounded-lg font-semibold tracking-wide transition-all duration-200 flex items-center gap-1.5 flex-shrink-0
                     px-2.5 py-2.5 md:px-4 md:py-2 text-base md:text-sm min-h-[44px] md:min-h-0
                     ${isActive
                       ? 'bg-blue-600 text-white shadow-lg shadow-blue-900/50 scale-105'

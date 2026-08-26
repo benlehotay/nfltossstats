@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { fetchTeamTosses, fetchTeamGames, fetchTeams, fetchTossesForRankings } from '@/lib/supabase-server';
+import { SITE_URL } from '@/lib/config';
 import { calculateTeamStats } from '@/lib/calculations';
 import { computeTeamRankings } from '@/lib/teamSummary';
 import TeamPageClient from './TeamPageClient';
@@ -85,16 +86,31 @@ export default async function TeamPage(
     ? Math.min(...regularTosses.map(t => t.season))
     : 2009;
 
+  const breadcrumbSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'NFL Toss Stats', item: SITE_URL },
+      { '@type': 'ListItem', position: 2, name: `${team.name} Coin Toss Stats`, item: `${SITE_URL}/team/${abbr}` },
+    ],
+  };
+
   return (
-    <TeamPageClient
-      abbr={abbr}
-      tosses={tosses}
-      games={games}
-      teams={teams}
-      rankings={rankings}
-      teamRanking={teamRanking ?? null}
-      currentStreak={currentStreak}
-      firstSeason={firstSeason}
-    />
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
+      />
+      <TeamPageClient
+        abbr={abbr}
+        tosses={tosses}
+        games={games}
+        teams={teams}
+        rankings={rankings}
+        teamRanking={teamRanking ?? null}
+        currentStreak={currentStreak}
+        firstSeason={firstSeason}
+      />
+    </>
   );
 }

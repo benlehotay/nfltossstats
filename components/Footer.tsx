@@ -19,12 +19,18 @@ export default function Footer() {
         >
           NFL Coin Toss Analysis
         </p>
-        <div className="mb-3">
+        <div className="flex flex-wrap gap-x-5 gap-y-1.5 mb-3">
           <Link
             href="/about"
             className="text-xs text-gray-500 hover:text-gray-300 transition-colors"
           >
             About &amp; Methodology
+          </Link>
+          <Link
+            href="/teams"
+            className="text-xs text-gray-500 hover:text-gray-300 transition-colors"
+          >
+            All Teams
           </Link>
         </div>
         <div className="flex flex-wrap gap-x-5 gap-y-1.5 mb-5">
