@@ -1,13 +1,6 @@
 import Link from 'next/link';
+import { ARTICLES, NFL_TEAMS } from '@/lib/config';
 
-const ARTICLE_LINKS = [
-  { slug: 'coin-toss-win-rate-rankings', label: 'Win Rate Rankings' },
-  { slug: 'does-winning-nfl-coin-toss-matter', label: 'Does the Toss Matter?' },
-  { slug: 'nfl-coin-toss-streaks', label: 'Streak Leaderboard' },
-  { slug: 'nfl-coin-toss-season-report', label: 'Season Report' },
-  { slug: 'nfl-coin-toss-defer-strategy', label: 'Defer Strategy' },
-  { slug: 'super-bowl-coin-toss-history', label: 'Super Bowl History' },
-];
 
 export default function Footer() {
   return (
@@ -34,7 +27,7 @@ export default function Footer() {
           </Link>
         </div>
         <div className="flex flex-wrap gap-x-5 gap-y-1.5 mb-5">
-          {ARTICLE_LINKS.map(({ slug, label }) => (
+          {ARTICLES.map(({ slug, label }) => (
             <Link
               key={slug}
               href={`/articles/${slug}`}
@@ -44,6 +37,23 @@ export default function Footer() {
             </Link>
           ))}
         </div>
+        <p
+          className="text-[10px] text-gray-500 uppercase tracking-widest mb-2"
+          style={{ fontFamily: 'var(--font-barlow), sans-serif' }}
+        >
+          Team Coin Toss Stats
+        </p>
+        <nav aria-label="Team pages" className="flex flex-wrap gap-x-3 gap-y-1 mb-5">
+          {NFL_TEAMS.map(abbr => (
+            <Link
+              key={abbr}
+              href={`/team/${abbr}`}
+              className="text-xs text-gray-500 hover:text-gray-300 transition-colors"
+            >
+              {abbr}
+            </Link>
+          ))}
+        </nav>
         <p className="text-[11px] text-gray-500 leading-relaxed">
           NFLTossStats.com is an independent fan site and is not affiliated with, endorsed by, or
           sponsored by the National Football League (NFL) or any of its member clubs. All data is

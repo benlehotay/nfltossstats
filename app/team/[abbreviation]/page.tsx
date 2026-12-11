@@ -5,6 +5,7 @@ import { SITE_URL } from '@/lib/config';
 import { calculateTeamStats } from '@/lib/calculations';
 import { computeTeamRankings } from '@/lib/teamSummary';
 import TeamPageClient from './TeamPageClient';
+import TeamRelatedLinks from '@/components/team/TeamRelatedLinks';
 
 // Revalidate cached pages once per day
 export const revalidate = 86400;
@@ -110,6 +111,7 @@ export default async function TeamPage(
         currentStreak={currentStreak}
         firstSeason={firstSeason}
       />
+      <TeamRelatedLinks team={team} teams={teams} tosses={tosses} />
     </>
   );
 }

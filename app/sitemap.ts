@@ -1,12 +1,5 @@
 import { MetadataRoute } from 'next';
-import { SITE_URL } from '@/lib/config';
-
-const NFL_TEAMS = [
-  'ARI', 'ATL', 'BAL', 'BUF', 'CAR', 'CHI', 'CIN', 'CLE',
-  'DAL', 'DEN', 'DET', 'GB',  'HOU', 'IND', 'JAX', 'KC',
-  'LAC', 'LAR', 'LV',  'MIA', 'MIN', 'NE',  'NO',  'NYG',
-  'NYJ', 'PHI', 'PIT', 'SEA', 'SF',  'TB',  'TEN', 'WAS',
-];
+import { SITE_URL, NFL_TEAMS, ARTICLES } from '@/lib/config';
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const base = SITE_URL;
@@ -30,16 +23,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: 0.7,
   }));
 
-  const articleSlugs = [
-    'coin-toss-win-rate-rankings',
-    'does-winning-nfl-coin-toss-matter',
-    'nfl-coin-toss-streaks',
-    'nfl-coin-toss-season-report',
-    'nfl-coin-toss-defer-strategy',
-    'super-bowl-coin-toss-history',
-  ];
-
-  const articleRoutes: MetadataRoute.Sitemap = articleSlugs.map(slug => ({
+  const articleRoutes: MetadataRoute.Sitemap = ARTICLES.map(({ slug }) => ({
     url: `${base}/articles/${slug}`,
     lastModified: now,
     changeFrequency: 'weekly' as const,
