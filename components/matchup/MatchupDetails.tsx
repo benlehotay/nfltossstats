@@ -1,16 +1,15 @@
 'use client';
 
-import { useState, memo } from 'react';
+import { memo } from 'react';
 import Image from 'next/image';
 import { formatGameDate } from '@/lib/calculations';
-import { formatWeekLabelCompact } from '@/lib/tossUtils';
+import { formatWeekLabelCompact, gameWinner } from '@/lib/tossUtils';
 import { Toss, Game, Team } from '@/lib/types';
 
 interface MatchupDetailsProps {
   team1: string;
   team2: string;
   tosses: Toss[];
-  games: Game[];
   getTeamData: (abbr: string) => Team | undefined;
   getGameForToss: (toss: Toss) => Game | undefined;
   onTeamClick: (abbr: string) => void;
@@ -40,11 +39,8 @@ function toReadable(hex: string | undefined): string {
 }
 
 const MatchupDetails = memo(function MatchupDetails({
-  team1, team2, tosses, games, getTeamData, getGameForToss, onTeamClick
+  team1, team2, tosses, getTeamData, getGameForToss, onTeamClick
 }: MatchupDetailsProps) {
-  const [clickedGame, setClickedGame] = useState<any>(null);
-  const [logMode, setLogMode] = useState<'toss' | 'game'>('toss');
-
   const team1Data = getTeamData(team1);
   const team2Data = getTeamData(team2);
 
@@ -173,22 +169,17 @@ const MatchupDetails = memo(function MatchupDetails({
             {sortedGames.map((toss, idx) => {
               const game = getGameForToss(toss);
               const tossWinner = toss.winner;
-              const tossLoser = toss.loser;
               const isOT = toss.toss_type === 'Overtime';
               const winnerColor = tossWinner === team1 ? c1 : c2;
 
-              let gameWinner = null;
-              let team1WonGame = null;
-
-              if (game && game.home_score != null && game.away_score != null) {
-                gameWinner = (game.home_score ?? 0) > (game.away_score ?? 0) ? game.home_team : game.away_team;
-                team1WonGame = gameWinner === team1;
-              }
+              const winner = game ? gameWinner(game) : null;
+              const isTie = !!game && game.home_score != null && game.home_score === game.away_score;
+              const team1WonGame = winner === null ? null : winner === team1;
 
               return (
                 <div
                   key={idx}
-                  className="flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-[#111827] transition cursor-pointer"
+                  className="flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-[#111827] transition"
                   style={{ borderLeft: `3px solid ${winnerColor}`, backgroundColor: '#0f172a' }}
                 >
                   {/* Date + week */}
@@ -226,6 +217,7 @@ const MatchupDetails = memo(function MatchupDetails({
                           {team1WonGame ? team1 : team2}
                         </div>
                       )}
+                      {isTie && <div className="text-sm font-bold leading-none text-yellow-400">TIE</div>}
                       <div className="text-[10px] text-gray-600 tabular-nums mt-0.5">
                         {game.home_score}–{game.away_score}
                       </div>

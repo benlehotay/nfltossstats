@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo, memo } from 'react';
+import { useState, useMemo, memo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Toss, Game, Team } from '@/lib/types';
 import MatchupDetails from './MatchupDetails';
@@ -33,9 +33,6 @@ const MatchupExplorer = memo(function MatchupExplorer({
 
   // Local filter state for matchup explorer
   const [seasonFilter, setSeasonFilter] = useState('last5');
-  const [customSeasonStart, setCustomSeasonStart] = useState(0);
-  const [customSeasonEnd, setCustomSeasonEnd] = useState(0);
-  const [selectedGameTypes, setSelectedGameTypes] = useState(['Regular Season', 'Postseason']);
 
   // Get available seasons from tosses
   const availableSeasons = useMemo(() =>
@@ -43,19 +40,16 @@ const MatchupExplorer = memo(function MatchupExplorer({
     [tosses]
   );
 
+  // Custom range defaults to the full span of the data (available on first render)
+  const [customSeasonStart, setCustomSeasonStart] = useState(() => availableSeasons[availableSeasons.length - 1] ?? 0);
+  const [customSeasonEnd, setCustomSeasonEnd] = useState(() => availableSeasons[0] ?? 0);
+  const [selectedGameTypes, setSelectedGameTypes] = useState(['Regular Season', 'Postseason']);
+
   const availableGameTypes = useMemo(() => {
     const types = [...new Set(tosses.map(t => t.game_type))].filter(Boolean) as string[];
     const order: Record<string, number> = { 'Preseason': 1, 'Regular Season': 2, 'Postseason': 3 };
     return types.sort((a, b) => (order[a] || 99) - (order[b] || 99));
   }, [tosses]);
-
-  // Initialize custom range
-  useEffect(() => {
-    if (availableSeasons.length > 0 && customSeasonStart === 0) {
-      setCustomSeasonStart(availableSeasons[availableSeasons.length - 1]);
-      setCustomSeasonEnd(availableSeasons[0]);
-    }
-  }, [availableSeasons, customSeasonStart]);
 
   // Update URL query params when teams change
   const handleTeam1Change = (value: string) => {
@@ -233,7 +227,6 @@ const MatchupExplorer = memo(function MatchupExplorer({
           team1={team1}
           team2={team2}
           tosses={filteredMatchupTosses}
-          games={games}
           getTeamData={getTeamData}
           getGameForToss={getGameForToss}
           onTeamClick={onTeamClick}

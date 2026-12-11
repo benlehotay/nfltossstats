@@ -4,6 +4,7 @@ import { memo, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { formatGameDate } from '@/lib/calculations';
 import { Team, ClickedGame } from '@/lib/types';
+import Image from 'next/image';
 
 interface GameDetailModalProps {
   clickedCell: ClickedGame | null;
@@ -68,10 +69,10 @@ const GameDetailModal = memo(function GameDetailModal({ clickedCell, teamAbbr, g
 
   // Derive winner choices
   const regularTossObj =
-    clickedCell.tosses?.find((t: any) => t.toss_type === 'Regular') ??
+    clickedCell.tosses?.find(t => t.toss_type === 'Regular') ??
     (clickedCell.toss_type === 'Regular' ? clickedCell : null);
   const otTossObj =
-    clickedCell.tosses?.find((t: any) => t.toss_type === 'Overtime') ??
+    clickedCell.tosses?.find(t => t.toss_type === 'Overtime') ??
     (clickedCell.toss_type === 'Overtime' ? clickedCell : null);
   const regularTossChoice: string | null = regularTossObj?.winner_choice ?? null;
   const otTossChoice: string | null = otTossObj?.winner_choice ?? null;
@@ -186,7 +187,7 @@ const GameDetailModal = memo(function GameDetailModal({ clickedCell, teamAbbr, g
                     className="hover:opacity-80 transition mb-2"
                   >
                     {homeTeamData?.logo_url ? (
-                      <img
+                      <Image width={56} height={56}
                         src={homeTeamData.logo_url}
                         alt={homeTeam}
                         className="w-14 h-14 object-contain"
@@ -254,7 +255,7 @@ const GameDetailModal = memo(function GameDetailModal({ clickedCell, teamAbbr, g
                     className="hover:opacity-80 transition mb-2"
                   >
                     {awayTeamData?.logo_url ? (
-                      <img
+                      <Image width={56} height={56}
                         src={awayTeamData.logo_url}
                         alt={awayTeam}
                         className="w-14 h-14 object-contain"
@@ -324,7 +325,7 @@ const GameDetailModal = memo(function GameDetailModal({ clickedCell, teamAbbr, g
                       className="flex-shrink-0 hover:opacity-80 transition"
                     >
                       {tossTeamData?.logo_url ? (
-                        <img
+                        <Image width={28} height={28}
                           src={tossTeamData.logo_url}
                           alt={regularTossWinner!}
                           className="w-7 h-7 object-contain"
@@ -361,7 +362,7 @@ const GameDetailModal = memo(function GameDetailModal({ clickedCell, teamAbbr, g
                       className="flex-shrink-0 hover:opacity-80 transition"
                     >
                       {otTeamData?.logo_url ? (
-                        <img
+                        <Image width={28} height={28}
                           src={otTeamData.logo_url}
                           alt={otTossWinner!}
                           className="w-7 h-7 object-contain"

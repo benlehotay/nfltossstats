@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import Image from 'next/image';
 
 export interface ColumnDef<T> {
   header: string;
@@ -92,7 +93,7 @@ export function TeamCell({ abbr, name, logo }: TeamCellProps) {
       className="flex items-center gap-2 hover:text-white transition-colors group"
     >
       {logo ? (
-        <img src={logo} alt={abbr} className="w-6 h-6 object-contain flex-shrink-0" />
+        <Image width={24} height={24} src={logo} alt={abbr} className="w-6 h-6 object-contain flex-shrink-0" />
       ) : (
         <span className="w-6 h-6 flex-shrink-0" />
       )}

@@ -1,8 +1,9 @@
 import { Team } from './types';
-import { deferRatePct } from './tossUtils';
+import { deferRatePct, DEFER_RULE_SEASON } from './tossUtils';
 
 // Minimal toss shape needed for ranking computation
 export interface RankingToss {
+  season: number;
   winner: string;
   loser: string;
   winner_choice: string;
@@ -35,18 +36,19 @@ export function ordinal(n: number): string {
 
 export function computeTeamRankings(tosses: RankingToss[], teams: Team[]): TeamRankEntry[] {
   // Aggregate per team — Regular tosses only, matching calculateTeamStats behavior
-  const map: Record<string, { totalTosses: number; tossWins: number; deferCount: number }> = {};
+  const map: Record<string, { totalTosses: number; tossWins: number; deferCount: number; deferEligibleWins: number }> = {};
 
   const activeTeams = teams.filter(t => !t.defunct);
   activeTeams.forEach(t => {
-    map[t.abbreviation] = { totalTosses: 0, tossWins: 0, deferCount: 0 };
+    map[t.abbreviation] = { totalTosses: 0, tossWins: 0, deferCount: 0, deferEligibleWins: 0 };
   });
 
-  tosses.forEach(({ winner, loser, winner_choice, toss_type }) => {
+  tosses.forEach(({ season, winner, loser, winner_choice, toss_type }) => {
     if (toss_type !== 'Regular') return;
     if (map[winner] !== undefined) {
       map[winner].totalTosses++;
       map[winner].tossWins++;
+      if (season >= DEFER_RULE_SEASON) map[winner].deferEligibleWins++;
       if (winner_choice === 'Defer') map[winner].deferCount++;
     }
     if (map[loser] !== undefined) {
@@ -58,7 +60,7 @@ export function computeTeamRankings(tosses: RankingToss[], teams: Team[]): TeamR
   const entries = activeTeams
     .filter(t => (map[t.abbreviation]?.totalTosses ?? 0) > 0)
     .map(t => {
-      const { totalTosses, tossWins, deferCount } = map[t.abbreviation];
+      const { totalTosses, tossWins, deferCount, deferEligibleWins } = map[t.abbreviation];
       return {
         abbr: t.abbreviation,
         name: t.name,
@@ -68,7 +70,7 @@ export function computeTeamRankings(tosses: RankingToss[], teams: Team[]): TeamR
         tossWins,
         winRate: Math.round((tossWins / totalTosses) * 100),
         deferCount,
-        deferRate: deferRatePct(deferCount, tossWins),
+        deferRate: deferRatePct(deferCount, deferEligibleWins),
         winRateRank: 0,
         deferRateRank: 0,
       };

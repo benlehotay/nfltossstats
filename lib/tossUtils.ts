@@ -1,5 +1,19 @@
 /** Shared low-level utilities for toss data. */
 
+/** Minimal game shape needed to decide a winner. */
+export interface ScoredGameLike {
+  home_team: string;
+  away_team: string;
+  home_score: number | null;
+  away_score: number | null;
+}
+
+/** Abbreviation of the team that won, or null for a tie / a game without a final score. */
+export function gameWinner(g: ScoredGameLike): string | null {
+  if (g.home_score == null || g.away_score == null || g.home_score === g.away_score) return null;
+  return g.home_score > g.away_score ? g.home_team : g.away_team;
+}
+
 /** Minimal shape required by compareTossesChronologically. */
 export interface TossLike {
   game_date?: string | null;
@@ -66,6 +80,15 @@ export function formatWeekLabelCompact(t: WeekLabelable): string {
 }
 
 /** Defer rate as a rounded integer percentage. Returns 0 when wins === 0. */
+/**
+ * The option to defer the opening-toss choice to the second half only became
+ * legal in 2008. Before that, every toss winner received (or, rarely, picked a
+ * goal), so including pre-2008 seasons in a defer rate just drags it toward 0.
+ * Every defer-rate denominator on the site should use isDeferEra().
+ */
+export const DEFER_RULE_SEASON = 2008;
+export const isDeferEra = (t: { season: number }) => t.season >= DEFER_RULE_SEASON;
+
 export function deferRatePct(defers: number, wins: number): number {
   return wins > 0 ? Math.round((defers / wins) * 100) : 0;
 }

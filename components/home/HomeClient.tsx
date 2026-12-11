@@ -4,8 +4,9 @@ import Link from 'next/link';
 import { useMemo, useState, useEffect, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { Toss, Game, Team } from '@/lib/types';
-import { compareTossesChronologically } from '@/lib/tossUtils';
+import { compareTossesChronologically, DEFER_RULE_SEASON, gameWinner } from '@/lib/tossUtils';
 import { SEARCH_EXAMPLES } from '@/lib/search/examples';
+import Image from 'next/image';
 
 const sections = [
   {
@@ -58,13 +59,9 @@ export default function HomeClient({ tosses, games, teams }: HomeClientProps) {
     const rsRegular = tosses.filter(t => t.toss_type === 'Regular' && t.game_type === 'Regular Season');
     const scoredGames = rsRegular.filter(t => {
       const g = gameMap.get(String(t.game_id));
-      return g && g.home_score != null && g.away_score != null && g.home_score !== g.away_score;
+      return g !== undefined && gameWinner(g) !== null;
     });
-    const tossWonGame = scoredGames.filter(t => {
-      const g = gameMap.get(String(t.game_id))!;
-      const winner = (g.home_score ?? 0) > (g.away_score ?? 0) ? g.home_team : g.away_team;
-      return t.winner === winner;
-    });
+    const tossWonGame = scoredGames.filter(t => t.winner === gameWinner(gameMap.get(String(t.game_id))!));
     const gameWinRate = scoredGames.length > 0
       ? (Math.round((tossWonGame.length / scoredGames.length) * 1000) / 10).toFixed(1)
       : '50.0';
@@ -76,7 +73,9 @@ export default function HomeClient({ tosses, games, teams }: HomeClientProps) {
       return Math.round((st.filter(t => t.winner_choice === 'Defer').length / st.length) * 100);
     };
     const latestDeferRate = getDeferRate(latestSeason);
-    const oldestDeferRate = getDeferRate(oldestSeason);
+    // Defer trend starts in 2008, the first season deferring was allowed
+    const deferBaseSeason = Math.max(oldestSeason, DEFER_RULE_SEASON);
+    const oldestDeferRate = getDeferRate(deferBaseSeason);
 
     // 3. Active win + loss streaks — use ALL tosses (Regular + OT), matching Records page behavior.
     //    Sort chronologically with Regular before OT for the same game.
@@ -191,6 +190,7 @@ export default function HomeClient({ tosses, games, teams }: HomeClientProps) {
       totalScoredGames: scoredGames.length,
       latestSeason,
       oldestSeason,
+      deferBaseSeason,
       latestDeferRate,
       oldestDeferRate,
       activeWinStreak: bestWinStreak,
@@ -382,7 +382,7 @@ export default function HomeClient({ tosses, games, teams }: HomeClientProps) {
             label={`of winners deferred in ${stats?.latestSeason ?? '—'}`}
             context={
               stats
-                ? `In ${stats.oldestSeason}, just ${stats.oldestDeferRate}% chose to defer. The entire league reversed course over 15 years.`
+                ? `In ${stats.deferBaseSeason}, the first season teams could defer, just ${stats.oldestDeferRate}% did. The league has reversed course since.`
                 : ''
             }
             accentColor="#3b82f6"
@@ -471,7 +471,7 @@ function StatCard({ loading, category, value, label, context, accentColor, logo 
       </div>
 
       {logo && (
-        <img src={logo} alt="" className="w-10 h-10 object-contain mb-2" />
+        <Image width={40} height={40} src={logo} alt="" className="w-10 h-10 object-contain mb-2" />
       )}
 
       <div
@@ -572,7 +572,7 @@ function CarouselCard({ loading, slides, getTeamData }: CarouselCardProps) {
         <div className="flex items-center gap-3 mb-auto">
           {teamData?.logo_url && (
             <Link href={`/team/${slide.teamAbbr}`} className="flex-shrink-0 hover:opacity-80 transition">
-              <img src={teamData.logo_url} alt={slide.teamAbbr} className="w-10 h-10 object-contain" />
+              <Image width={40} height={40} src={teamData.logo_url} alt={slide.teamAbbr} className="w-10 h-10 object-contain" />
             </Link>
           )}
           <div>

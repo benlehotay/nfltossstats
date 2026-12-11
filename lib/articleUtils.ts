@@ -1,7 +1,7 @@
 import { Team } from './types';
 import { TossLite, GameLite, PostseasonToss } from './supabase-server';
 import { TeamRankEntry, computeTeamRankings } from './teamSummary';
-import { compareTossesChronologically, minSeason, maxSeason } from './tossUtils';
+import { compareTossesChronologically, gameWinner, minSeason, maxSeason, isDeferEra } from './tossUtils';
 
 // ── Shared helpers ────────────────────────────────────────────────────────────
 
@@ -39,9 +39,7 @@ export function computeCorrelation(tosses: TossLite[], games: GameLite[]): Corre
 
   scored.forEach(t => {
     const g = gameMap.get(String(t.game_id))!;
-    const gameWinner =
-      (g.home_score ?? 0) > (g.away_score ?? 0) ? g.home_team : g.away_team;
-    const tossWinnerWonGame = t.winner === gameWinner;
+    const tossWinnerWonGame = t.winner === gameWinner(g);
 
     if (tossWinnerWonGame) tossWinAndGameWin++;
     else tossLoseAndGameWin++;
@@ -174,6 +172,7 @@ export function computeSeasonReport(allTosses: TossLite[], teams: Team[]): Seaso
   // Per-team rankings for current season only
   const byTeam = computeTeamRankings(
     seasonTosses.map(t => ({
+      season: t.season,
       winner: t.winner,
       loser: t.loser,
       winner_choice: t.winner_choice,
@@ -212,7 +211,8 @@ export interface DeferTrendsData {
 }
 
 export function computeDeferTrends(tosses: TossLite[]): DeferTrendsData {
-  const regular = tosses.filter(t => t.toss_type === 'Regular');
+  // Defer only became legal in 2008 - earlier seasons would chart as a meaningless 0%
+  const regular = tosses.filter(t => t.toss_type === 'Regular' && isDeferEra(t));
 
   const bySeason: Record<number, { defers: number; total: number }> = {};
   regular.forEach(t => {
@@ -292,11 +292,7 @@ export function filterSuperBowls(
     .map(t => {
       const tossTeam = teamMap.get(t.winner);
       const g = gameMap.get(String(t.game_id));
-      let gameWinnerAbbr = '';
-      if (g && g.home_score != null && g.away_score != null) {
-        gameWinnerAbbr =
-          (g.home_score ?? 0) > (g.away_score ?? 0) ? g.home_team : g.away_team;
-      }
+      const gameWinnerAbbr = (g && gameWinner(g)) ?? '';
       const gameTeam = teamMap.get(gameWinnerAbbr);
 
       return {

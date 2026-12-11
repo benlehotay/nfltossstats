@@ -56,8 +56,6 @@ export default function TeamPageClient({
         <TeamDetailView
           teamAbbr={abbr}
           tosses={tosses}
-          games={games}
-          teams={teams}
           getTeamData={getTeamData}
           getGameForToss={getGameForToss}
           summaryContent={summary}

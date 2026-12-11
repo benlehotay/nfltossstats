@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useEffect, type FormEvent } from 'react';
+import { useState, useMemo, type FormEvent } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Toss, Game, Team, ClickedGame } from '@/lib/types';
@@ -12,6 +12,7 @@ import { answerSearchQuery, SearchAnswer } from '@/lib/search/answerSearchQuery'
 import { SEARCH_EXAMPLES } from '@/lib/search/examples';
 import GameDetailModal from '@/components/team/GameDetailModal';
 import ShareButton from '@/components/shared/ShareButton';
+import Image from 'next/image';
 
 interface SearchPageClientProps {
   tosses: Toss[];
@@ -47,12 +48,9 @@ export default function SearchPageClient({ tosses, games, teams }: SearchPageCli
     return answerSearchQuery(parsed.query, tosses, games, teams);
   }, [parsed, tosses, games, teams]);
 
-  useEffect(() => {
-    setVisibleCount(RESULTS_PAGE_SIZE);
-  }, [submittedQuery]);
-
   const runSearch = (q: string) => {
     setSubmittedQuery(q);
+    setVisibleCount(RESULTS_PAGE_SIZE); // new question -> start from the first page of results
     const params = new URLSearchParams(searchParams.toString());
     if (q) params.set('q', q); else params.delete('q');
     router.replace(`/search?${params.toString()}`, { scroll: false });
@@ -153,7 +151,7 @@ export default function SearchPageClient({ tosses, games, teams }: SearchPageCli
             <div className="bg-[#1a1f3a] rounded-xl border border-gray-800 p-6">
               <div className="flex items-start gap-4">
                 {answer.primaryTeam?.logo_url && (
-                  <img src={answer.primaryTeam.logo_url} alt="" className="w-12 h-12 object-contain flex-shrink-0" />
+                  <Image width={48} height={48} src={answer.primaryTeam.logo_url} alt="" className="w-12 h-12 object-contain flex-shrink-0" />
                 )}
                 <div className="flex-1 min-w-0">
                   <p className="text-xl md:text-2xl font-bold text-white leading-snug">

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { fetchTeams } from '@/lib/supabase-server';
 import { SITE_URL } from '@/lib/config';
+import Image from 'next/image';
 
 export const revalidate = 86400;
 
@@ -57,7 +58,7 @@ export default async function TeamsPage() {
                       className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-[#1a1f3a] transition"
                     >
                       {team.logo_url && (
-                        <img src={team.logo_url} alt="" className="w-6 h-6 object-contain flex-shrink-0" />
+                        <Image width={24} height={24} src={team.logo_url} alt="" className="w-6 h-6 object-contain flex-shrink-0" />
                       )}
                       <span className="text-gray-300">{team.name}</span>
                     </Link>

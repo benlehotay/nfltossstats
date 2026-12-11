@@ -64,7 +64,7 @@ export async function fetchTeamGames(abbr: string): Promise<Game[]> {
 // Much lighter than fetching all columns for all tosses (~500KB vs ~4MB).
 export async function fetchTossesForRankings(): Promise<RankingToss[]> {
   const res = await fetch(
-    `${SUPABASE_URL}/rest/v1/coin_tosses?select=winner,loser,winner_choice,toss_type`,
+    `${SUPABASE_URL}/rest/v1/coin_tosses?select=season,winner,loser,winner_choice,toss_type`,
     { headers, next: { revalidate: 86400 } }
   );
   if (!res.ok) throw new Error(`Failed to fetch ranking data: ${res.statusText}`);

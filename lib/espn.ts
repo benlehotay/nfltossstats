@@ -50,19 +50,38 @@ function parseScore(raw: unknown): number | null {
   return Number.isNaN(n) ? null : n;
 }
 
-function parseEvent(event: any): LiveMatchup | null {
+// The slice of ESPN's scoreboard payload we read. Everything is optional because the
+// endpoint is unofficial and can change shape without notice.
+interface EspnCompetitor {
+  homeAway?: string;
+  score?: unknown;
+  team?: { abbreviation?: string };
+}
+
+interface EspnEvent {
+  id?: string | number;
+  date?: string;
+  season?: { year?: number; type?: number };
+  week?: { number?: number };
+  competitions: {
+    competitors?: EspnCompetitor[];
+    status?: { type?: { name?: string; shortDetail?: string } };
+  }[];
+}
+
+function parseEvent(event: EspnEvent): LiveMatchup | null {
   try {
     const comp = event.competitions[0];
     const competitors = comp.competitors ?? [];
-    const home = competitors.find((c: any) => c.homeAway === 'home') ?? competitors[0];
-    const away = competitors.find((c: any) => c.homeAway === 'away') ?? competitors[1];
+    const home = competitors.find(c => c.homeAway === 'home') ?? competitors[0];
+    const away = competitors.find(c => c.homeAway === 'away') ?? competitors[1];
     if (!home || !away) return null;
 
     return {
       espnGameId: String(event.id ?? ''),
       season: event.season?.year ?? new Date().getFullYear(),
       week: event.week?.number ?? 0,
-      gameType: SEASON_TYPE_MAP[event.season?.type] ?? 'Regular Season',
+      gameType: SEASON_TYPE_MAP[event.season?.type ?? 2] ?? 'Regular Season',
       homeTeam: translateTeamCode(home.team?.abbreviation ?? ''),
       awayTeam: translateTeamCode(away.team?.abbreviation ?? ''),
       homeScore: parseScore(home.score),
@@ -84,8 +103,8 @@ export async function fetchLiveWeek(): Promise<LiveMatchup[]> {
     throw new Error(`ESPN scoreboard request failed: ${res.status}`);
   }
   const data = await res.json();
-  const events = Array.isArray(data?.events) ? data.events : [];
+  const events: EspnEvent[] = Array.isArray(data?.events) ? data.events : [];
   return events
     .map(parseEvent)
-    .filter((m: LiveMatchup | null): m is LiveMatchup => m !== null);
+    .filter((m): m is LiveMatchup => m !== null);
 }

@@ -1,5 +1,5 @@
 import { Toss, Game, Team, TeamStat } from './types';
-import { compareTossesChronologically } from './tossUtils';
+import { compareTossesChronologically, gameWinner, isDeferEra } from './tossUtils';
 
 // Helper function to format dates without timezone shift
 // Dates from DB are stored as YYYY-MM-DD and should display as-is
@@ -21,6 +21,7 @@ interface TeamAccumulator {
   totalTosses: number;
   tossWins: number;
   defers: number;
+  deferEligibleWins: number; // toss wins from 2008 on, when deferring became legal
   receives: number;
   history: Toss[];
   gameWins: number;
@@ -47,6 +48,7 @@ export function calculateTeamStats(
           totalTosses: 0,  // Only Regular tosses
           tossWins: 0,      // Only Regular toss wins
           defers: 0,
+          deferEligibleWins: 0,
           receives: 0,
           history: [],      // All tosses (Regular + OT) for streak calculation
           gameWins: 0,
@@ -63,17 +65,17 @@ export function calculateTeamStats(
 
         if (toss.winner === team) {
           teamMap[team].tossWins++;
+          if (isDeferEra(toss)) teamMap[team].deferEligibleWins++;
           if (toss.winner_choice === 'Defer') teamMap[team].defers++;
           if (toss.winner_choice === 'Receive') teamMap[team].receives++;
 
           // Check game outcome
+          // Ties have no winner and are left out of the game-win rate
           const game = getGameForToss(toss);
-          if (game && game.home_score != null && game.away_score != null) {
+          const winner = game ? gameWinner(game) : null;
+          if (winner) {
             teamMap[team].gamesWithData++;
-            const gameWinner = game.home_score > game.away_score ? game.home_team : game.away_team;
-            if (team === gameWinner) {
-              teamMap[team].gameWins++;
-            }
+            if (team === winner) teamMap[team].gameWins++;
           }
         }
       }
@@ -83,7 +85,7 @@ export function calculateTeamStats(
   return Object.values(teamMap).map((team: TeamAccumulator) => {
     const tossWinPct = team.totalTosses > 0 ? Math.round((team.tossWins / team.totalTosses) * 100) : 0;
     const gameWinPct = team.gamesWithData > 0 ? Math.round((team.gameWins / team.gamesWithData) * 100) : 0;
-    const deferPct = team.tossWins > 0 ? Math.round((team.defers / team.tossWins) * 100) : 0;
+    const deferPct = team.deferEligibleWins > 0 ? Math.round((team.defers / team.deferEligibleWins) * 100) : 0;
 
     // Calculate streak - count BOTH Regular and OT tosses separately
     let streak = 0;
@@ -115,14 +117,90 @@ export function calculateTeamStats(
   });
 }
 
+export interface StreakRecord {
+  team: string;
+  teams: string[];          // more than one entry when teams are tied
+  streak: number;
+  games: Toss[];            // chronological
+  gamesByTeam: Record<string, Toss[]>;
+  startDate?: string;
+  endDate?: string;
+}
+
+export interface Breakdown { label: string; value: string }
+
+export interface PctRecord { team: string; percentage: number; wins: number; total: number; byYear: Breakdown[] }
+export interface ConversionRecord { team: string; percentage: number; tossWins: number; gameWins: number; byOpponent: Breakdown[] }
+export interface RivalryRecord { team: string; opponent: string; wins: number; losses: number; percentage: number; games: Toss[] }
+export interface H2HStreakRecord { team: string; opponent: string; streak: number; games: Toss[] }
+export interface SeasonRecord { team: string; season: number; wins: number; losses: number; percentage: number; games: Toss[] }
+
+export interface AllRecords {
+  longestTossWinStreak: StreakRecord;
+  longestTossLoseStreak: StreakRecord;
+  activeWinStreak: StreakRecord;
+  activeLoseStreak: StreakRecord;
+  bestTossWinPct: PctRecord;
+  worstTossWinPct: PctRecord;
+  bestConversion: ConversionRecord;
+  mostConsecutiveDefers: StreakRecord;
+  mostLopsidedRivalry: RivalryRecord;
+  longestH2HStreak: H2HStreakRecord;
+  bestSeasonRecord: SeasonRecord;
+  worstSeasonRecord: SeasonRecord;
+}
+
+const emptyStreak = (): StreakRecord => ({ team: '', teams: [], streak: 0, games: [], gamesByTeam: {} });
+
+function tossDateLabel(t: Toss | undefined): string {
+  if (!t) return '';
+  return t.game_date ? formatGameDate(t.game_date) : `${t.season} Wk ${t.week}`;
+}
+
+/** Longest run of consecutive tosses (in order) for which `hit` is true. */
+function longestRun(tosses: Toss[], hit: (t: Toss) => boolean): Toss[] {
+  let best: Toss[] = [];
+  let current: Toss[] = [];
+  for (const t of tosses) {
+    if (hit(t)) {
+      current.push(t);
+      if (current.length > best.length) best = [...current];
+    } else {
+      current = [];
+    }
+  }
+  return best;
+}
+
+/** Fold one team's streak into the running leader, keeping every team tied for the lead. */
+function offerStreak(leader: StreakRecord, team: string, games: Toss[], withDates: boolean): StreakRecord {
+  if (games.length === 0) return leader;
+  if (games.length > leader.streak) {
+    return {
+      team,
+      teams: [team],
+      streak: games.length,
+      games,
+      gamesByTeam: { [team]: games },
+      ...(withDates ? { startDate: tossDateLabel(games[0]), endDate: tossDateLabel(games[games.length - 1]) } : {}),
+    };
+  }
+  if (games.length === leader.streak) {
+    leader.teams.push(team);
+    leader.gamesByTeam[team] = games;
+  }
+  return leader;
+}
+
 export function calculateAllRecords(
   tosses: Toss[],
   games: Game[],
   getGameForToss: (toss: Toss) => Game | undefined,
   teams: Team[]
-) {
+): AllRecords {
   // Sort ALL tosses chronologically, ensuring Regular comes before OT for same game
   const sortedTosses = [...tosses].sort(compareTossesChronologically);
+  const defunct = new Set(teams.filter(t => t.defunct).map(t => t.abbreviation));
 
   // Group tosses by team
   const teamTosses: Record<string, Toss[]> = {};
@@ -132,381 +210,152 @@ export function calculateAllRecords(
       teamTosses[team].push(toss);
     });
   });
+  const teamList = Object.keys(teamTosses);
 
-  // Find longest winning streak
-  let longestWin: any = { team: '', streak: 0, games: [], startDate: '', endDate: '' };
-  Object.keys(teamTosses).forEach(team => {
-    let maxStreak = 0;
-    let maxStreakGames: Toss[] = [];
-    let currentStreak = 0;
-    let currentStreakGames: Toss[] = [];
-
-    // Each toss counts separately, including both Regular and OT from same game
-    teamTosses[team].forEach((toss) => {
-      if (toss.winner === team) {
-        currentStreak++;
-        currentStreakGames.push(toss);
-        if (currentStreak > maxStreak) {
-          maxStreak = currentStreak;
-          maxStreakGames = [...currentStreakGames];
-        }
-      } else {
-        currentStreak = 0;
-        currentStreakGames = [];
-      }
-    });
-
-    if (maxStreak > longestWin.streak && maxStreakGames.length > 0) {
-      longestWin = {
-        team,
-        teams: [team],
-        streak: maxStreak,
-        games: maxStreakGames,
-        gamesByTeam: { [team]: maxStreakGames },
-        startDate: maxStreakGames[0]?.game_date ? formatGameDate(maxStreakGames[0].game_date) :
-                   `${maxStreakGames[0]?.season} Wk ${maxStreakGames[0]?.week}`,
-        endDate: maxStreakGames[maxStreakGames.length - 1]?.game_date ?
-                 formatGameDate(maxStreakGames[maxStreakGames.length - 1].game_date) :
-                 `${maxStreakGames[maxStreakGames.length - 1]?.season} Wk ${maxStreakGames[maxStreakGames.length - 1]?.week}`
-      };
-    } else if (maxStreak === longestWin.streak && maxStreak > 0 && maxStreakGames.length > 0) {
-      // Tied for longest - add this team to the array
-      if (!longestWin.teams) longestWin.teams = [longestWin.team];
-      longestWin.teams.push(team);
-      if (!longestWin.gamesByTeam) longestWin.gamesByTeam = { [longestWin.team]: longestWin.games };
-      longestWin.gamesByTeam[team] = maxStreakGames;
-    }
+  // Longest win / lose streaks (each toss counts, Regular and OT)
+  let longestWin = emptyStreak();
+  let longestLose = emptyStreak();
+  teamList.forEach(team => {
+    longestWin = offerStreak(longestWin, team, longestRun(teamTosses[team], t => t.winner === team), true);
+    longestLose = offerStreak(longestLose, team, longestRun(teamTosses[team], t => t.loser === team), true);
   });
 
-  // Find longest losing streak
-  let longestLose: any = { team: '', teams: [], streak: 0, games: [], startDate: '', endDate: '' };
-  Object.keys(teamTosses).forEach(team => {
-    let maxStreak = 0;
-    let maxStreakGames: Toss[] = [];
-    let currentStreak = 0;
-    let currentStreakGames: Toss[] = [];
-
-    // Each toss counts separately
-    teamTosses[team].forEach(toss => {
-      if (toss.loser === team) {
-        currentStreak++;
-        currentStreakGames.push(toss);
-        if (currentStreak > maxStreak) {
-          maxStreak = currentStreak;
-          maxStreakGames = [...currentStreakGames];
-        }
-      } else {
-        currentStreak = 0;
-        currentStreakGames = [];
-      }
-    });
-
-    if (maxStreak > longestLose.streak && maxStreakGames.length > 0) {
-      longestLose = {
-        team,
-        teams: [team],
-        streak: maxStreak,
-        games: maxStreakGames,
-        gamesByTeam: { [team]: maxStreakGames },
-        startDate: maxStreakGames[0]?.game_date ? formatGameDate(maxStreakGames[0].game_date) :
-                   `${maxStreakGames[0]?.season} Wk ${maxStreakGames[0]?.week}`,
-        endDate: maxStreakGames[maxStreakGames.length - 1]?.game_date ?
-                 formatGameDate(maxStreakGames[maxStreakGames.length - 1].game_date) :
-                 `${maxStreakGames[maxStreakGames.length - 1]?.season} Wk ${maxStreakGames[maxStreakGames.length - 1]?.week}`
-      };
-    } else if (maxStreak === longestLose.streak && maxStreak > 0 && maxStreakGames.length > 0) {
-      // Tied for longest - add this team
-      if (!longestLose.teams) longestLose.teams = [longestLose.team];
-      longestLose.teams.push(team);
-      if (!longestLose.gamesByTeam) longestLose.gamesByTeam = { [longestLose.team]: longestLose.games };
-      longestLose.gamesByTeam[team] = maxStreakGames;
-    }
+  // Active streaks (most recent tosses, including OT); defunct teams excluded
+  let activeWin = emptyStreak();
+  let activeLose = emptyStreak();
+  teamList.forEach(team => {
+    if (defunct.has(team)) return;
+    const history = teamTosses[team];
+    const last = history[history.length - 1];
+    if (!last) return;
+    const wonLast = last.winner === team;
+    let i = history.length - 1;
+    while (i >= 0 && (history[i].winner === team) === wonLast) i--;
+    const run = history.slice(i + 1); // chronological
+    if (wonLast) activeWin = offerStreak(activeWin, team, run, false);
+    else activeLose = offerStreak(activeLose, team, run, false);
   });
 
-  // Find active streaks (most recent tosses, including OT)
-  // Exclude defunct teams from active streak consideration
-  let activeWin: any = { team: '', teams: [], streak: 0, games: [], gamesByTeam: {} };
-  let activeLose: any = { team: '', teams: [], streak: 0, games: [], gamesByTeam: {} };
+  // Best/worst toss win percentage (count ALL tosses, min 50)
+  let bestPct: PctRecord = { team: '', percentage: 0, wins: 0, total: 0, byYear: [] };
+  let worstPct: PctRecord = { team: '', percentage: 100, wins: 0, total: 0, byYear: [] };
 
-  Object.keys(teamTosses).forEach(team => {
-    // Skip defunct teams
-    const teamData = teams.find(t => t.abbreviation === team);
-    if (teamData?.defunct) return;
-
-    const recentTosses = [...teamTosses[team]].reverse(); // Most recent first
-    let winStreak = 0;
-    let loseStreak = 0;
-    let winGames: Toss[] = [];
-    let loseGames: Toss[] = [];
-
-    for (const toss of recentTosses) {
-      if (toss.winner === team) {
-        winStreak++;
-        winGames.push(toss);
-        if (loseStreak > 0) break;
-      } else if (toss.loser === team) {
-        loseStreak++;
-        loseGames.push(toss);
-        if (winStreak > 0) break;
-      }
-    }
-
-    if (winStreak > activeWin.streak) {
-      activeWin = {
-        team,
-        teams: [team],
-        streak: winStreak,
-        games: winGames.reverse(),
-        gamesByTeam: { [team]: winGames.reverse() }
-      };
-    } else if (winStreak === activeWin.streak && winStreak > 0) {
-      // Tied for active win streak - add this team
-      if (!activeWin.teams) activeWin.teams = [activeWin.team];
-      activeWin.teams.push(team);
-      if (!activeWin.gamesByTeam) activeWin.gamesByTeam = { [activeWin.team]: activeWin.games };
-      activeWin.gamesByTeam[team] = winGames.reverse();
-    }
-
-    if (loseStreak > activeLose.streak) {
-      activeLose = {
-        team,
-        teams: [team],
-        streak: loseStreak,
-        games: loseGames.reverse(),
-        gamesByTeam: { [team]: loseGames.reverse() }
-      };
-    } else if (loseStreak === activeLose.streak && loseStreak > 0) {
-      // Tied for active lose streak - add this team
-      if (!activeLose.teams) activeLose.teams = [activeLose.team];
-      activeLose.teams.push(team);
-      if (!activeLose.gamesByTeam) activeLose.gamesByTeam = { [activeLose.team]: activeLose.games };
-      activeLose.gamesByTeam[team] = loseGames.reverse();
-    }
-  });
-
-  // Best/worst toss win percentage (count ALL tosses)
-  let bestPct: any = { team: '', percentage: 0, wins: 0, total: 0, byYear: [] };
-  let worstPct: any = { team: '', percentage: 100, wins: 0, total: 0, byYear: [] };
-
-  Object.keys(teamTosses).forEach(team => {
+  teamList.forEach(team => {
     const wins = teamTosses[team].filter(t => t.winner === team).length;
     const total = teamTosses[team].length;
-    if (total >= 50) {
-      const pct = Math.round((wins / total) * 100);
+    if (total < 50) return;
+    const pct = Math.round((wins / total) * 100);
 
-      // Calculate by year breakdown
-      const yearBreakdown: Record<string, { wins: number; total: number }> = {};
-      teamTosses[team].forEach(t => {
-        if (!yearBreakdown[t.season]) {
-          yearBreakdown[t.season] = { wins: 0, total: 0 };
-        }
-        yearBreakdown[t.season].total++;
-        if (t.winner === team) {
-          yearBreakdown[t.season].wins++;
-        }
-      });
-
-      const byYear = Object.keys(yearBreakdown)
-        .sort((a, b) => Number(b) - Number(a))
-        .slice(0, 10)
-        .map(year => ({
-          label: `${year}: ${yearBreakdown[year].wins}-${yearBreakdown[year].total - yearBreakdown[year].wins}`,
-          value: `${Math.round((yearBreakdown[year].wins / yearBreakdown[year].total) * 100)}%`
-        }));
-
-      if (pct > bestPct.percentage) {
-        bestPct = { team, percentage: pct, wins, total, byYear };
-      }
-      if (pct < worstPct.percentage) {
-        worstPct = { team, percentage: pct, wins, total, byYear };
-      }
-    }
-  });
-
-  // Best conversion rate (toss win → game win)
-  let bestConv: any = { team: '', percentage: 0, tossWins: 0, gameWins: 0, byOpponent: [] };
-
-  Object.keys(teamTosses).forEach(team => {
-    const tossWins = teamTosses[team].filter(t => t.winner === team);
-    const tossWinsWithGames = tossWins.filter(t => {
-      const game = getGameForToss(t);
-      return game && game.home_score != null && game.away_score != null;
+    const yearBreakdown: Record<number, { wins: number; total: number }> = {};
+    teamTosses[team].forEach(t => {
+      if (!yearBreakdown[t.season]) yearBreakdown[t.season] = { wins: 0, total: 0 };
+      yearBreakdown[t.season].total++;
+      if (t.winner === team) yearBreakdown[t.season].wins++;
     });
 
-    const gameWins = tossWinsWithGames.filter(t => {
-      const game = getGameForToss(t);
-      if (!game) return false;
-      const gameWinner = (game.home_score ?? 0) > (game.away_score ?? 0) ? game.home_team : game.away_team;
-      return team === gameWinner;
-    }).length;
+    const byYear = Object.keys(yearBreakdown)
+      .map(Number)
+      .sort((a, b) => b - a)
+      .slice(0, 10)
+      .map(year => ({
+        label: `${year}: ${yearBreakdown[year].wins}-${yearBreakdown[year].total - yearBreakdown[year].wins}`,
+        value: `${Math.round((yearBreakdown[year].wins / yearBreakdown[year].total) * 100)}%`,
+      }));
 
-    if (tossWinsWithGames.length >= 20) {
-      const pct = Math.round((gameWins / tossWinsWithGames.length) * 100);
+    if (pct > bestPct.percentage) bestPct = { team, percentage: pct, wins, total, byYear };
+    if (pct < worstPct.percentage) worstPct = { team, percentage: pct, wins, total, byYear };
+  });
 
-      // Calculate by opponent breakdown
-      const oppBreakdown: Record<string, { tossWins: number; gameWins: number }> = {};
-      tossWinsWithGames.forEach(t => {
-        const opp = t.loser;
-        if (!oppBreakdown[opp]) {
-          oppBreakdown[opp] = { tossWins: 0, gameWins: 0 };
-        }
-        oppBreakdown[opp].tossWins++;
+  // Best conversion rate (toss win → game win), decisive games only (ties excluded)
+  let bestConv: ConversionRecord = { team: '', percentage: 0, tossWins: 0, gameWins: 0, byOpponent: [] };
 
+  teamList.forEach(team => {
+    const decided = teamTosses[team]
+      .filter(t => t.winner === team)
+      .map(t => {
         const game = getGameForToss(t);
-        if (!game) return;
-        const gameWinner = (game.home_score ?? 0) > (game.away_score ?? 0) ? game.home_team : game.away_team;
-        if (team === gameWinner) {
-          oppBreakdown[opp].gameWins++;
-        }
-      });
+        return { toss: t, winner: game ? gameWinner(game) : null };
+      })
+      .filter(x => x.winner !== null);
+    if (decided.length < 20) return;
 
-      const byOpponent = Object.keys(oppBreakdown)
-        .filter(opp => oppBreakdown[opp].tossWins >= 3)
-        .sort((a, b) => {
-          const pctA = oppBreakdown[a].gameWins / oppBreakdown[a].tossWins;
-          const pctB = oppBreakdown[b].gameWins / oppBreakdown[b].tossWins;
-          return pctB - pctA;
-        })
-        .slice(0, 10)
-        .map(opp => ({
-          label: `vs ${opp}: ${oppBreakdown[opp].gameWins}/${oppBreakdown[opp].tossWins} games won`,
-          value: `${Math.round((oppBreakdown[opp].gameWins / oppBreakdown[opp].tossWins) * 100)}%`
-        }));
+    const gameWins = decided.filter(x => x.winner === team).length;
+    const pct = Math.round((gameWins / decided.length) * 100);
 
-      if (pct > bestConv.percentage) {
-        bestConv = { team, percentage: pct, tossWins: tossWinsWithGames.length, gameWins, byOpponent };
-      }
+    const oppBreakdown: Record<string, { tossWins: number; gameWins: number }> = {};
+    decided.forEach(({ toss, winner }) => {
+      const opp = toss.loser;
+      if (!oppBreakdown[opp]) oppBreakdown[opp] = { tossWins: 0, gameWins: 0 };
+      oppBreakdown[opp].tossWins++;
+      if (winner === team) oppBreakdown[opp].gameWins++;
+    });
+
+    const byOpponent = Object.keys(oppBreakdown)
+      .filter(opp => oppBreakdown[opp].tossWins >= 3)
+      .sort((a, b) =>
+        oppBreakdown[b].gameWins / oppBreakdown[b].tossWins - oppBreakdown[a].gameWins / oppBreakdown[a].tossWins)
+      .slice(0, 10)
+      .map(opp => ({
+        label: `vs ${opp}: ${oppBreakdown[opp].gameWins}/${oppBreakdown[opp].tossWins} games won`,
+        value: `${Math.round((oppBreakdown[opp].gameWins / oppBreakdown[opp].tossWins) * 100)}%`,
+      }));
+
+    if (pct > bestConv.percentage) {
+      bestConv = { team, percentage: pct, tossWins: decided.length, gameWins, byOpponent };
     }
   });
 
-  // Most consecutive defers
-  let mostDefers: any = { team: '', streak: 0, games: [], startDate: '', endDate: '' };
-
-  Object.keys(teamTosses).forEach(team => {
+  // Most consecutive defers (opening-toss wins only)
+  let mostDefers = emptyStreak();
+  teamList.forEach(team => {
     const wins = teamTosses[team].filter(t => t.winner === team && t.toss_type === 'Regular');
-    let currentStreak = 0;
-    let currentGames: Toss[] = [];
-    let maxStreak = 0;
-    let maxGames: Toss[] = [];
-
-    wins.forEach(toss => {
-      if (toss.winner_choice === 'Defer') {
-        currentStreak++;
-        currentGames.push(toss);
-        if (currentStreak > maxStreak) {
-          maxStreak = currentStreak;
-          maxGames = [...currentGames];
-        }
-      } else {
-        currentStreak = 0;
-        currentGames = [];
-      }
-    });
-
-    if (maxStreak > mostDefers.streak) {
-      mostDefers = {
-        team,
-        streak: maxStreak,
-        games: maxGames,
-        startDate: maxGames[0]?.game_date ? formatGameDate(maxGames[0].game_date) : '',
-        endDate: maxGames[maxGames.length - 1]?.game_date ? formatGameDate(maxGames[maxGames.length - 1].game_date) : ''
-      };
-    }
+    const run = longestRun(wins, t => t.winner_choice === 'Defer');
+    if (run.length > mostDefers.streak) mostDefers = offerStreak(emptyStreak(), team, run, true);
   });
 
-  // Most lopsided rivalry
-  let mostLopsided: any = { team: '', opponent: '', wins: 0, losses: 0, percentage: 0, games: [] };
+  // Most lopsided rivalry (min 5 tosses) and longest head-to-head streak
+  let mostLopsided: RivalryRecord = { team: '', opponent: '', wins: 0, losses: 0, percentage: 0, games: [] };
+  let longestH2H: H2HStreakRecord = { team: '', opponent: '', streak: 0, games: [] };
 
-  Object.keys(teamTosses).forEach(team => {
-    const opponentMap: Record<string, { wins: number; losses: number; games: Toss[] }> = {};
+  teamList.forEach(team => {
+    const byOpponent: Record<string, Toss[]> = {};
     teamTosses[team].forEach(toss => {
       const opp = toss.winner === team ? toss.loser : toss.winner;
-      if (!opponentMap[opp]) opponentMap[opp] = { wins: 0, losses: 0, games: [] };
-      if (toss.winner === team) {
-        opponentMap[opp].wins++;
-      } else {
-        opponentMap[opp].losses++;
-      }
-      opponentMap[opp].games.push(toss);
+      (byOpponent[opp] ??= []).push(toss);
     });
 
-    Object.keys(opponentMap).forEach(opp => {
-      const { wins, losses, games } = opponentMap[opp];
-      const total = wins + losses;
-      if (total >= 5) {
-        const pct = Math.round((wins / total) * 100);
+    Object.entries(byOpponent).forEach(([opp, list]) => {
+      const wins = list.filter(t => t.winner === team).length;
+      const losses = list.length - wins;
+      if (list.length >= 5) {
+        const pct = Math.round((wins / list.length) * 100);
         if (pct > mostLopsided.percentage) {
-          mostLopsided = { team, opponent: opp, wins, losses, percentage: pct, games };
+          mostLopsided = { team, opponent: opp, wins, losses, percentage: pct, games: list };
         }
+      }
+      const run = longestRun(list, t => t.winner === team);
+      if (run.length > longestH2H.streak) {
+        longestH2H = { team, opponent: opp, streak: run.length, games: run };
       }
     });
   });
 
-  // Longest H2H streak
-  let longestH2H: any = { team: '', opponent: '', streak: 0, games: [] };
+  // Best/worst season records (min 10 tosses)
+  let bestSeason: SeasonRecord = { team: '', season: 0, wins: 0, losses: 0, percentage: 0, games: [] };
+  let worstSeason: SeasonRecord = { team: '', season: 0, wins: 0, losses: 0, percentage: 100, games: [] };
 
-  Object.keys(teamTosses).forEach(team => {
-    const opponentMap: Record<string, Toss[]> = {};
-    teamTosses[team].forEach(toss => {
-      const opp = toss.winner === team ? toss.loser : toss.winner;
-      if (!opponentMap[opp]) opponentMap[opp] = [];
-      opponentMap[opp].push(toss);
-    });
+  teamList.forEach(team => {
+    const bySeason: Record<number, Toss[]> = {};
+    teamTosses[team].forEach(toss => { (bySeason[toss.season] ??= []).push(toss); });
 
-    Object.keys(opponentMap).forEach(opp => {
-      let currentStreak = 0;
-      let currentGames: Toss[] = [];
-      let maxStreak = 0;
-      let maxGames: Toss[] = [];
-
-      opponentMap[opp].forEach(toss => {
-        if (toss.winner === team) {
-          currentStreak++;
-          currentGames.push(toss);
-          if (currentStreak > maxStreak) {
-            maxStreak = currentStreak;
-            maxGames = [...currentGames];
-          }
-        } else {
-          currentStreak = 0;
-          currentGames = [];
-        }
-      });
-
-      if (maxStreak > longestH2H.streak) {
-        longestH2H = { team, opponent: opp, streak: maxStreak, games: maxGames };
-      }
-    });
-  });
-
-  // Best/worst season records
-  let bestSeason: any = { team: '', season: 0, wins: 0, losses: 0, percentage: 0, games: [] };
-  let worstSeason: any = { team: '', season: 0, wins: 0, losses: 0, percentage: 100, games: [] };
-
-  Object.keys(teamTosses).forEach(team => {
-    const seasonMap: Record<string, { wins: number; losses: number; games: Toss[] }> = {};
-    teamTosses[team].forEach(toss => {
-      if (!seasonMap[toss.season]) seasonMap[toss.season] = { wins: 0, losses: 0, games: [] };
-      if (toss.winner === team) {
-        seasonMap[toss.season].wins++;
-      } else {
-        seasonMap[toss.season].losses++;
-      }
-      seasonMap[toss.season].games.push(toss);
-    });
-
-    Object.keys(seasonMap).forEach(season => {
-      const { wins, losses, games } = seasonMap[season];
-      const total = wins + losses;
-      if (total >= 10) {
-        const pct = Math.round((wins / total) * 100);
-        if (pct > bestSeason.percentage) {
-          bestSeason = { team, season: parseInt(season), wins, losses, percentage: pct, games };
-        }
-        if (pct < worstSeason.percentage) {
-          worstSeason = { team, season: parseInt(season), wins, losses, percentage: pct, games };
-        }
-      }
+    Object.entries(bySeason).forEach(([season, list]) => {
+      if (list.length < 10) return;
+      const wins = list.filter(t => t.winner === team).length;
+      const losses = list.length - wins;
+      const pct = Math.round((wins / list.length) * 100);
+      const rec = { team, season: Number(season), wins, losses, percentage: pct, games: list };
+      if (pct > bestSeason.percentage) bestSeason = rec;
+      if (pct < worstSeason.percentage) worstSeason = rec;
     });
   });
 
@@ -589,15 +438,15 @@ export function calculateOpponentStatsForTeam(
 
     // Only count each unique GAME once for game wins/losses
     const game = getGameForToss(toss);
-    if (game && game.home_score != null && game.away_score != null) {
-      const gameKey = `${game.season}-${game.week}-${game.home_team}-${game.away_team}`;
+    const winner = game ? gameWinner(game) : null;
+    if (game && winner) {
+      const gameKey = String(game.game_id);
 
       if (!opponentMap[opponent].gameIds.has(gameKey)) {
         opponentMap[opponent].gameIds.add(gameKey);
         opponentMap[opponent].gamesWithData++;
 
-        const gameWinner = (game.home_score ?? 0) > (game.away_score ?? 0) ? game.home_team : game.away_team;
-        if (opponent === gameWinner) {
+        if (opponent === winner) {
           opponentMap[opponent].gameWins++;
         }
       }
@@ -620,15 +469,15 @@ export function calculateOpponentStatsForTeam(
         }
       }
 
-      const { gameIds, ...oppData } = opp; // Remove Set before returning
+      const { abbr, totalMatchups, totalTosses, tossWins, gameWins, gamesWithData, tossHistory } = opp;
       return {
-        ...oppData,
+        abbr, totalMatchups, totalTosses, tossWins, gameWins, gamesWithData, tossHistory,
         tossWinPct: opp.totalTosses > 0 ? Math.round((opp.tossWins / opp.totalTosses) * 100) : 0,
         gameWinPct: opp.gamesWithData > 0 ? Math.round((opp.gameWins / opp.gamesWithData) * 100) : 0,
         currentStreak: currentStreak
       };
     })
-    .sort((a: any, b: any) => b.totalMatchups - a.totalMatchups);
+    .sort((a, b) => b.totalMatchups - a.totalMatchups);
 }
 
 interface OpponentAccumulator2 {
@@ -655,8 +504,8 @@ export function calculateOpponentStats(
 
   // Go through each toss and find opponents
   filteredTosses.forEach(toss => {
-    let opponent = null;
-    let opponentWonToss = false;
+    let opponent: string;
+    let opponentWonToss: boolean;
 
     // Determine who the opponent is
     if (filteredTeamAbbrs.has(toss.winner) && !filteredTeamAbbrs.has(toss.loser)) {
@@ -699,22 +548,16 @@ export function calculateOpponentStats(
 
     // Only count each unique GAME once for game wins/losses
     const game = getGameForToss(toss);
-    if (game && game.home_score != null && game.away_score != null) {
-      const gameKey = `${game.season}-${game.week}-${game.home_team}-${game.away_team}`;
+    const winner = game ? gameWinner(game) : null;
+    if (game && winner) {
+      const gameKey = String(game.game_id);
 
       if (!opponentMap[opponent].gameIds.has(gameKey)) {
         opponentMap[opponent].gameIds.add(gameKey);
         opponentMap[opponent].gamesWithData++;
 
-        const gameWinner = (game.home_score ?? 0) > (game.away_score ?? 0) ? game.home_team : game.away_team;
-
         // Game win = opponent won (from opponent's perspective)
-        let opponentWonGame = false;
-        if (filteredTeamAbbrs.has(game.home_team) && !filteredTeamAbbrs.has(game.away_team)) {
-          opponentWonGame = gameWinner === game.away_team;
-        } else if (filteredTeamAbbrs.has(game.away_team) && !filteredTeamAbbrs.has(game.home_team)) {
-          opponentWonGame = gameWinner === game.home_team;
-        }
+        const opponentWonGame = winner === opponent;
 
         if (opponentWonGame) {
           opponentMap[opponent].gameWins++;
@@ -743,15 +586,15 @@ export function calculateOpponentStats(
       }
     }
 
-    const { gameIds, ...oppData } = opp;
+    const { abbr, totalMatchups, totalTosses, tossWins, gameWins, gamesWithData, gameHistory } = opp;
     return {
-      ...oppData,
+      abbr, totalMatchups, totalTosses, tossWins, gameWins, gamesWithData, gameHistory,
       tossWinPct: opp.totalTosses > 0 ? Math.round((opp.tossWins / opp.totalTosses) * 100) : 0,
       gameWinPct: opp.gamesWithData > 0 ? Math.round((opp.gameWins / opp.gamesWithData) * 100) : 0,
       currentStreak: streak
     };
   })
-  .sort((a: any, b: any) => b.totalMatchups - a.totalMatchups);
+  .sort((a, b) => b.totalMatchups - a.totalMatchups);
 
 
   return results;

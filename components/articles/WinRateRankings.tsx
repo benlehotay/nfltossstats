@@ -164,7 +164,7 @@ export default function WinRateRankings({ rankings, firstSeason }: WinRateRankin
         </h2>
         <p className="text-sm text-gray-500 mb-4">
           On the other end — franchises whose coin toss luck has run cold. If you believe in
-          regression to the mean (you should), these teams are statistically "due." Though of
+          regression to the mean (you should), these teams are statistically &ldquo;due.&rdquo; Though of
           course the coin doesn&apos;t know that.
         </p>
         <ul className="space-y-3 text-sm">
@@ -200,7 +200,7 @@ export default function WinRateRankings({ rankings, firstSeason }: WinRateRankin
         </p>
         <p className="text-sm mb-3">
           What these rankings are not: predictive. Last season&apos;s coin toss luck has no bearing
-          on this season&apos;s results. There is no "hot hand" in coin flips. The rankings are a
+          on this season&apos;s results. There is no &ldquo;hot hand&rdquo; in coin flips. The rankings are a
           historical record, nothing more — but they are a complete and accurate one, updated after
           every game.
         </p>

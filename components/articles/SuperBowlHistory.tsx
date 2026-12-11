@@ -2,6 +2,8 @@ import Link from 'next/link';
 import ArticleStatCallout from './ArticleStatCallout';
 import ArticleDataTable, { ColumnDef } from './ArticleDataTable';
 import { SuperBowlResult } from '@/lib/articleUtils';
+import { isDeferEra } from '@/lib/tossUtils';
+import Image from 'next/image';
 
 interface SuperBowlHistoryProps {
   superBowls: SuperBowlResult[];
@@ -16,7 +18,9 @@ export default function SuperBowlHistory({ superBowls, firstSeason }: SuperBowlH
     gamesWithOutcome > 0 ? Math.round((tossWinnerAlsoWonGame / gamesWithOutcome) * 100) : 0;
 
   const deferCount = superBowls.filter(s => s.choice === 'Defer').length;
-  const deferRate = total > 0 ? Math.round((deferCount / total) * 100) : 0;
+  // Deferring only became legal in 2008, so only those Super Bowls count toward the rate
+  const deferEligible = superBowls.filter(s => isDeferEra(s)).length;
+  const deferRate = deferEligible > 0 ? Math.round((deferCount / deferEligible) * 100) : 0;
 
   // How often did the team that deferred win the Super Bowl?
   const deferAndWin = superBowls.filter(s => s.choice === 'Defer' && s.tossWinnerWonGame && s.gameWinner).length;
@@ -27,17 +31,7 @@ export default function SuperBowlHistory({ superBowls, firstSeason }: SuperBowlH
 
   const mostRecentGame = superBowls[0];
 
-  // Running tally (cumulative)
-  let running = 0;
-  const rowsWithTally = superBowls.map(s => {
-    if (s.gameWinner && s.tossWinnerWonGame) running++;
-    return { ...s, _runningWins: running };
-  });
-  // Reset for display
-  let cumulativeWins = 0;
-  let cumulativeTotal = 0;
-
-  const columns: ColumnDef<SuperBowlResult & { _runningWins?: number }>[] = [
+  const columns: ColumnDef<SuperBowlResult>[] = [
     {
       header: 'Season',
       accessor: row => (
@@ -50,7 +44,7 @@ export default function SuperBowlHistory({ superBowls, firstSeason }: SuperBowlH
       accessor: row => (
         <div className="flex items-center gap-2">
           {row.tossWinnerLogo && (
-            <img
+            <Image width={24} height={24}
               src={row.tossWinnerLogo}
               alt={row.tossWinner}
               className="w-6 h-6 object-contain flex-shrink-0"
@@ -83,7 +77,7 @@ export default function SuperBowlHistory({ superBowls, firstSeason }: SuperBowlH
         row.gameWinner ? (
           <div className="flex items-center gap-2">
             {row.gameWinnerLogo && (
-              <img
+              <Image width={24} height={24}
                 src={row.gameWinnerLogo}
                 alt={row.gameWinner}
                 className="w-6 h-6 object-contain flex-shrink-0"

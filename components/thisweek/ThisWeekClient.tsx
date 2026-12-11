@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Toss, Game, Team } from '@/lib/types';
 import { calculateTeamStats, calculateOpponentStatsForTeam } from '@/lib/calculations';
 import { fetchLiveWeek, LiveMatchup } from '@/lib/espn';
+import Image from 'next/image';
 
 interface ThisWeekClientProps {
   tosses: Toss[];
@@ -78,15 +79,18 @@ export default function ThisWeekClient({ tosses, games, teams }: ThisWeekClientP
     [teamStats]
   );
 
-  const getHeadToHead = useMemo(() => {
-    const cache = new Map<string, ReturnType<typeof calculateOpponentStatsForTeam>>();
-    return (teamAbbr: string, opponentAbbr: string) => {
-      if (!cache.has(teamAbbr)) {
-        cache.set(teamAbbr, calculateOpponentStatsForTeam(scopedTosses, teamAbbr, getGameForToss));
+  // Head-to-head history for each of this week's matchups (home team's view)
+  const headToHead = useMemo(() => {
+    const byMatchup = new Map<string, ReturnType<typeof calculateOpponentStatsForTeam>[number] | undefined>();
+    for (const m of matchups ?? []) {
+      const key = `${m.homeTeam}|${m.awayTeam}`;
+      if (!byMatchup.has(key)) {
+        byMatchup.set(key, calculateOpponentStatsForTeam(scopedTosses, m.homeTeam, getGameForToss)
+          .find(o => o.abbr === m.awayTeam));
       }
-      return cache.get(teamAbbr)!.find(o => o.abbr === opponentAbbr);
-    };
-  }, [scopedTosses, getGameForToss]);
+    }
+    return byMatchup;
+  }, [matchups, scopedTosses, getGameForToss]);
 
   return (
     <div className="min-h-screen bg-[#0a0e27]">
@@ -126,7 +130,7 @@ export default function ThisWeekClient({ tosses, games, teams }: ThisWeekClientP
             const awayTeam = getTeamData(m.awayTeam);
             const homeStats = teamStatsByAbbr.get(m.homeTeam);
             const awayStats = teamStatsByAbbr.get(m.awayTeam);
-            const h2h = getHeadToHead(m.homeTeam, m.awayTeam);
+            const h2h = headToHead.get(`${m.homeTeam}|${m.awayTeam}`);
 
             return (
               <div
@@ -172,7 +176,7 @@ export default function ThisWeekClient({ tosses, games, teams }: ThisWeekClientP
 function TeamScoreBlock({ abbr, team, score }: { abbr: string; team: Team | undefined; score: number | null }) {
   return (
     <Link href={`/team/${abbr}`} className="flex items-center gap-2 hover:opacity-80 transition">
-      {team?.logo_url && <img src={team.logo_url} alt={abbr} className="w-8 h-8 object-contain" />}
+      {team?.logo_url && <Image width={32} height={32} src={team.logo_url} alt={abbr} className="w-8 h-8 object-contain" />}
       <span className="text-white font-bold">{abbr}</span>
       {score !== null && <span className="text-gray-300 tabular-nums">{score}</span>}
     </Link>

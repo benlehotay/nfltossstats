@@ -1,24 +1,278 @@
 'use client';
 
-import { useState, useEffect, useMemo, memo, type CSSProperties } from 'react';
+import { useState, useMemo, memo, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   LineChart, Line, ScatterChart, Scatter,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine
 } from 'recharts';
-import { Toss, Game, Team } from '@/lib/types';
+import { Toss, Game, Team, TeamStat, ClickedGame } from '@/lib/types';
 import { SITE_URL } from '@/lib/config';
 import { formatGameDate, calculateAllRecords, calculateTeamStats } from '@/lib/calculations';
-import { formatWeekLabel, formatWeekLabelCompact } from '@/lib/tossUtils';
+import { formatWeekLabel, formatWeekLabelCompact, gameWinner, isDeferEra } from '@/lib/tossUtils';
 import LazyChart from '@/components/shared/LazyChart';
 import GameDetailModal from '@/components/team/GameDetailModal';
 import ShareButton from '@/components/shared/ShareButton';
+import Image from 'next/image';
 
 interface RecordsViewProps {
   tosses: Toss[];
   games: Game[];
   teams: Team[];
 }
+
+interface RecordCardProps {
+  title: string;
+    value: string | number;
+    team?: string;
+    teams?: string[];
+    subtext?: string;
+    games?: Toss[];
+    gamesByTeam?: Record<string, Toss[]>;
+    recordKey: string;
+    breakdown?: { label: string; value: string | number }[];
+    getGameForToss: (toss: Toss) => Game | undefined;
+    getTeamData: (abbr: string) => Team | undefined;
+    expandedRecord: string | null;
+    setExpandedRecord: (key: string | null) => void;
+}
+
+/** Build the GameDetailModal payload for one toss, from `teamAbbr`'s point of view. */
+function toClickedGame(toss: Toss, teamAbbr: string, game: Game | undefined): ClickedGame {
+  const teamWonToss = toss.winner === teamAbbr;
+  let gameResult: ClickedGame['gameResult'] = null;
+  if (game && game.home_score != null && game.away_score != null) {
+    const w = gameWinner(game);
+    gameResult = w === null ? 'tie' : w === teamAbbr ? 'won' : 'lost';
+  }
+  return {
+    ...toss,
+    game,
+    opponent: teamWonToss ? toss.loser : toss.winner,
+    gameResult,
+    regularTossWon: toss.toss_type === 'Regular' ? teamWonToss : null,
+    otTossWon: toss.toss_type === 'Overtime' ? teamWonToss : null,
+    hasOT: false,
+    title: formatWeekLabel(toss),
+  };
+}
+
+// Module-level (not defined inside RecordsView) so its identity is stable and its
+// local state (the open game modal) survives parent re-renders.
+const RecordCard = memo(function RecordCard({
+  title, value, team, teams: teamList_, subtext, games: cardGames, gamesByTeam, recordKey, breakdown,
+  getGameForToss: gGFT, getTeamData: gTD, expandedRecord, setExpandedRecord,
+}: RecordCardProps) {
+    const teamList = teamList_ && teamList_.length > 0 ? teamList_ : (team ? [team] : []);
+    const soleTeam = teamList[0] ?? '';
+    const teamData = teamList.map(t => gTD(t));
+    const isExpanded = expandedRecord === recordKey;
+    const [clickedGame, setClickedGame] = useState<ClickedGame | null>(null);
+
+    return (
+      <div className="relative bg-[#1a1f3a] rounded-xl border border-gray-800 overflow-hidden">
+        <ShareButton
+          title="NFLTossStats.com"
+          text={`${title}: ${value}${teamList.length ? ` — ${teamList.join('/')}` : ''}`}
+          url={`${SITE_URL}/records`}
+          className="absolute top-4 right-4 z-10 px-2.5 py-1 bg-[#0f172a]/80 border border-gray-700 hover:border-gray-500 text-gray-300 text-[10px] font-medium rounded-lg transition"
+        />
+        <button
+          onClick={() => setExpandedRecord(isExpanded ? null : recordKey)}
+          className="w-full p-6 hover:bg-[#0f172a] transition text-left"
+        >
+          <div className="flex items-center gap-2 mb-4 pr-16">
+            <h3 className="text-sm font-bold text-gray-400 uppercase">{title}</h3>
+            <span className="text-gray-400 text-sm">{isExpanded ? '▼' : '▶'}</span>
+          </div>
+          <div className="flex items-center gap-4">
+            <div className="flex -space-x-4">
+              {teamData.map((td, idx) => td && (
+                <Image width={64} height={64}
+                  key={idx}
+                  src={td.logo_url}
+                  alt={teamList[idx]}
+                  className="w-16 h-16 object-contain ring-4 ring-[#1a1f3a]"
+                />
+              ))}
+            </div>
+            <div>
+              <div className="text-4xl font-bold text-blue-400 mb-1">{value}</div>
+              <div className="text-lg font-bold text-white">
+                {teamList.join(' / ')}
+                {teamList.length > 1 && <span className="text-sm text-gray-400 ml-2">(tied)</span>}
+              </div>
+              {/* Only show subtext if there's NOT a tie, to avoid confusion about which team's dates they are */}
+              {subtext && teamList.length === 1 && <div className="text-sm text-gray-400 mt-1">{subtext}</div>}
+            </div>
+          </div>
+        </button>
+
+        {isExpanded && (
+          <div className="border-t border-gray-800 p-6 bg-[#0a0e1a]">
+            {/* Show breakdown if available */}
+            {breakdown && breakdown.length > 0 && (
+              <div className="mb-6">
+                <h4 className="text-sm font-bold text-gray-400 uppercase mb-4">Breakdown</h4>
+                <div className="space-y-2 max-h-64 overflow-y-auto">
+                  {breakdown.map((item, idx) => (
+                    <div key={idx} className="bg-[#1a1f3a] p-3 rounded-lg flex items-center justify-between">
+                      <span className="text-white">{item.label}</span>
+                      <span className="text-blue-400 font-bold">{item.value}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Show games if available */}
+            {cardGames && cardGames.length > 0 && (
+              <>
+                {teamList.length > 1 && gamesByTeam ? (
+                  /* Multiple teams - show comparison table */
+                  <>
+                    <h4 className="text-sm font-bold text-gray-400 uppercase mb-4">
+                      Streak Games Comparison
+                    </h4>
+                    <div
+                      className="grid gap-6 grid-cols-1 md:[grid-template-columns:repeat(var(--tie-cols),1fr)]"
+                      style={{ '--tie-cols': teamList.length } as CSSProperties}
+                    >
+                      {teamList.map(t => (
+                        <div key={t}>
+                          <div className="text-center mb-3">
+                            {gTD(t)?.logo_url && (
+                              <Image width={48} height={48}
+                                src={gTD(t)!.logo_url}
+                                alt={t}
+                                className="w-12 h-12 object-contain mx-auto mb-2"
+                              />
+                            )}
+                            <div className="font-bold text-white">{t}</div>
+                            <div className="text-xs text-gray-400">{gamesByTeam[t]?.length || 0} games</div>
+                          </div>
+                          <div className="space-y-2 max-h-96 overflow-y-auto">
+                            {[...(gamesByTeam[t] || [])].sort((a, b) => {
+                              if (a.game_date && b.game_date) {
+                                return new Date(b.game_date).getTime() - new Date(a.game_date).getTime();
+                              }
+                              return b.season - a.season || b.week - a.week;
+                            }).map((toss, idx) => {
+                              const game = gGFT(toss);
+                              const teamWonToss = toss.winner === t;
+                              return (
+                                <button
+                                  key={idx}
+                                  onClick={() => setClickedGame(toClickedGame(toss, t, game))}
+                                  className="w-full flex items-center gap-3 px-3 py-3 rounded-lg hover:bg-[#0f172a] transition text-sm"
+                                  style={{ borderLeft: `3px solid ${teamWonToss ? '#22c55e' : '#ef4444'}`, backgroundColor: '#1a1f3a' }}
+                                >
+                                  <div className="w-20 flex-shrink-0">
+                                    <div className="text-[11px] font-semibold text-gray-300 tabular-nums leading-tight">{toss.game_date ? formatGameDate(toss.game_date) : '—'}</div>
+                                    <div className="text-[10px] text-gray-600 mt-0.5 leading-tight">{toss.season} · {formatWeekLabelCompact(toss)}</div>
+                                  </div>
+                                  <div className="flex-1 min-w-0">
+                                    <span className={`text-xs font-bold ${teamWonToss ? 'text-green-400' : 'text-red-400'}`}>{toss.winner}</span>
+                                    <span className="text-gray-600 text-[10px] mx-1.5">won toss</span>
+                                    <span className="text-gray-500 text-xs">{toss.loser}</span>
+                                  </div>
+                                  {game && (
+                                    <div className="text-right flex-shrink-0 w-16">
+                                      <div className="text-[10px] text-gray-600 tabular-nums">{game.home_score}–{game.away_score}</div>
+                                    </div>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  /* Single team - show list */
+                  <>
+                    <h4 className="text-sm font-bold text-gray-400 uppercase mb-4">
+                      Games ({cardGames.length})
+                    </h4>
+                    <div className="space-y-2 max-h-96 overflow-y-auto">
+                      {[...cardGames].sort((a, b) => {
+                        // Most recent first
+                        if (a.game_date && b.game_date) {
+                          const dateCompare = new Date(b.game_date).getTime() - new Date(a.game_date).getTime();
+                          if (dateCompare !== 0) return dateCompare;
+                        } else if (a.season !== b.season) {
+                          return b.season - a.season;
+                        } else if (a.week !== b.week) {
+                          return b.week - a.week;
+                        }
+
+                        // Same date - check if same game
+                        const sameGame = (
+                          a.game_date === b.game_date &&
+                          ((a.winner === b.winner && a.loser === b.loser) ||
+                           (a.winner === b.loser && a.loser === b.winner))
+                        );
+
+                        if (sameGame) {
+                          // OT happened after Regular, so OT appears first (above) in descending order
+                          if (a.toss_type === 'Overtime' && b.toss_type === 'Regular') return -1;
+                          if (a.toss_type === 'Regular' && b.toss_type === 'Overtime') return 1;
+                        }
+
+                        return 0;
+                      }).map((toss, idx) => {
+                        const game = gGFT(toss);
+                        const isOT = toss.toss_type === 'Overtime';
+                        const teamWonToss = toss.winner === soleTeam;
+
+                        return (
+                          <button
+                            key={idx}
+                            onClick={() => setClickedGame(toClickedGame(toss, soleTeam, game))}
+                            className="w-full flex items-center gap-3 px-3 py-3 rounded-lg hover:bg-[#0f172a] transition text-sm"
+                            style={{ borderLeft: `3px solid ${teamWonToss ? '#22c55e' : '#ef4444'}`, backgroundColor: '#1a1f3a' }}
+                          >
+                            <div className="w-20 flex-shrink-0">
+                              <div className="text-[11px] font-semibold text-gray-300 tabular-nums leading-tight">{toss.game_date ? formatGameDate(toss.game_date) : '—'}</div>
+                              <div className="text-[10px] text-gray-600 mt-0.5 leading-tight">
+                                {toss.season} · {formatWeekLabelCompact(toss)}
+                                {isOT && <span className="text-yellow-400 ml-1">OT</span>}
+                              </div>
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <span className={`text-xs font-bold ${teamWonToss ? 'text-green-400' : 'text-red-400'}`}>{toss.winner}</span>
+                              <span className="text-gray-600 text-[10px] mx-1.5">won toss</span>
+                              <span className="text-gray-500 text-xs">{toss.loser}</span>
+                            </div>
+                            {game && (
+                              <div className="text-right flex-shrink-0 w-16">
+                                <div className="text-[10px] text-gray-600 tabular-nums">{game.home_score}–{game.away_score}</div>
+                              </div>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        {/* Game Detail Modal */}
+        {clickedGame && (
+          <GameDetailModal
+            clickedCell={clickedGame}
+            teamAbbr={soleTeam || null}
+            getTeamData={gTD}
+            onClose={() => setClickedGame(null)}
+          />
+        )}
+      </div>
+    );
+});
 
 const RecordsView = memo(function RecordsView({
   tosses, games, teams
@@ -39,8 +293,6 @@ const RecordsView = memo(function RecordsView({
 
   // Filter state
   const [seasonFilter, setSeasonFilter] = useState('last5');
-  const [customSeasonStart, setCustomSeasonStart] = useState(0);
-  const [customSeasonEnd, setCustomSeasonEnd] = useState(0);
   const [selectedGameTypes, setSelectedGameTypes] = useState(['Regular Season', 'Postseason']);
 
   // Get available options
@@ -49,26 +301,24 @@ const RecordsView = memo(function RecordsView({
     [tosses]
   );
 
+  // Custom range defaults to the full span of the data (available on first render)
+  const [customSeasonStart, setCustomSeasonStart] = useState(() => availableSeasons[availableSeasons.length - 1] ?? 0);
+  const [customSeasonEnd, setCustomSeasonEnd] = useState(() => availableSeasons[0] ?? 0);
+
   const availableGameTypes = useMemo(() => {
     const types = [...new Set(tosses.map(t => t.game_type))].filter(Boolean) as string[];
     const order: Record<string, number> = { 'Preseason': 1, 'Regular Season': 2, 'Postseason': 3 };
     return types.sort((a, b) => (order[a] || 99) - (order[b] || 99));
   }, [tosses]);
 
-  // Initialize custom range
-  useEffect(() => {
-    if (availableSeasons.length > 0 && customSeasonStart === 0) {
-      setCustomSeasonStart(availableSeasons[availableSeasons.length - 1]);
-      setCustomSeasonEnd(availableSeasons[0]);
-    }
-  }, [availableSeasons, customSeasonStart]);
-
   // Filter tosses
   const filteredTosses = useMemo(() => {
     return tosses.filter(t => {
       // Season filter
       let includeBasedOnSeason = true;
-      if (seasonFilter === 'last5') {
+      if (seasonFilter === 'last1') {
+        includeBasedOnSeason = t.season === availableSeasons[0];
+      } else if (seasonFilter === 'last5') {
         const recentSeasons = availableSeasons.slice(0, 5);
         includeBasedOnSeason = recentSeasons.includes(t.season);
       } else if (seasonFilter === 'last10') {
@@ -107,7 +357,7 @@ const RecordsView = memo(function RecordsView({
     // Defer vs Receive trend
     const deferReceiveTrend: Record<number, { defer: number; receive: number }> = {};
     filteredTosses.forEach(toss => {
-      if (toss.winner_choice) {
+      if (toss.winner_choice && isDeferEra(toss)) {
         if (!deferReceiveTrend[toss.season]) {
           deferReceiveTrend[toss.season] = { defer: 0, receive: 0 };
         }
@@ -134,15 +384,15 @@ const RecordsView = memo(function RecordsView({
       if (toss.toss_type !== 'Regular') return; // Only regular season opening tosses
 
       const game = getGameForToss(toss);
-      if (!game || game.home_score == null || game.away_score == null) return;
+      const winner = game ? gameWinner(game) : null;
+      if (!winner) return; // no final score, or a tie
 
       if (!tossGameCorrelation[toss.season]) {
         tossGameCorrelation[toss.season] = { tossWinnerAlsoWonGame: 0, total: 0 };
       }
 
       tossGameCorrelation[toss.season].total++;
-      const gameWinner = (game.home_score ?? 0) > (game.away_score ?? 0) ? game.home_team : game.away_team;
-      if (toss.winner === gameWinner) {
+      if (toss.winner === winner) {
         tossGameCorrelation[toss.season].tossWinnerAlsoWonGame++;
       }
     });
@@ -278,279 +528,17 @@ const RecordsView = memo(function RecordsView({
         ? Math.round(correlationData.reduce((sum, d) => sum + d.correlation, 0) / correlationData.length)
         : 0
     };
-  }, [filteredTosses, games, getGameForToss, getTeamData]);
+  }, [filteredTosses, getGameForToss, getTeamData]);
 
-  // Memoize RecordCard to prevent recreating on every render
-  const RecordCard = useMemo(() => memo(({ title, value, team, teams: teamList_, subtext, games: cardGames, gamesByTeam, recordKey, breakdown, getGameForToss: gGFT, getTeamData: gTD }: {
-    title: string;
-    value: string | number;
-    team?: string;
-    teams?: string[];
-    subtext?: string;
-    games?: Toss[];
-    gamesByTeam?: Record<string, Toss[]>;
-    recordKey: string;
-    breakdown?: { label: string; value: string | number }[];
-    getGameForToss: (toss: Toss) => Game | undefined;
-    getTeamData: (abbr: string) => Team | undefined;
-  }) => {
-    const teamList = teamList_ || (team ? [team] : []);
-    const teamData = teamList.map(t => gTD(t));
-    const isExpanded = expandedRecord === recordKey;
-    const [clickedGame, setClickedGame] = useState<any>(null);
-
-    return (
-      <div className="relative bg-[#1a1f3a] rounded-xl border border-gray-800 overflow-hidden">
-        <ShareButton
-          title="NFLTossStats.com"
-          text={`${title}: ${value}${teamList.length ? ` — ${teamList.join('/')}` : ''}`}
-          url={`${SITE_URL}/records`}
-          className="absolute top-4 right-4 z-10 px-2.5 py-1 bg-[#0f172a]/80 border border-gray-700 hover:border-gray-500 text-gray-300 text-[10px] font-medium rounded-lg transition"
-        />
-        <button
-          onClick={() => setExpandedRecord(isExpanded ? null : recordKey)}
-          className="w-full p-6 hover:bg-[#0f172a] transition text-left"
-        >
-          <div className="flex items-center gap-2 mb-4 pr-16">
-            <h3 className="text-sm font-bold text-gray-400 uppercase">{title}</h3>
-            <span className="text-gray-400 text-sm">{isExpanded ? '▼' : '▶'}</span>
-          </div>
-          <div className="flex items-center gap-4">
-            <div className="flex -space-x-4">
-              {teamData.map((td, idx) => td && (
-                <img
-                  key={idx}
-                  src={td.logo_url}
-                  alt={teamList[idx]}
-                  className="w-16 h-16 object-contain ring-4 ring-[#1a1f3a]"
-                />
-              ))}
-            </div>
-            <div>
-              <div className="text-4xl font-bold text-blue-400 mb-1">{value}</div>
-              <div className="text-lg font-bold text-white">
-                {teamList.join(' / ')}
-                {teamList.length > 1 && <span className="text-sm text-gray-400 ml-2">(tied)</span>}
-              </div>
-              {/* Only show subtext if there's NOT a tie, to avoid confusion about which team's dates they are */}
-              {subtext && teamList.length === 1 && <div className="text-sm text-gray-400 mt-1">{subtext}</div>}
-            </div>
-          </div>
-        </button>
-
-        {isExpanded && (
-          <div className="border-t border-gray-800 p-6 bg-[#0a0e1a]">
-            {/* Show breakdown if available */}
-            {breakdown && breakdown.length > 0 && (
-              <div className="mb-6">
-                <h4 className="text-sm font-bold text-gray-400 uppercase mb-4">Breakdown</h4>
-                <div className="space-y-2 max-h-64 overflow-y-auto">
-                  {breakdown.map((item, idx) => (
-                    <div key={idx} className="bg-[#1a1f3a] p-3 rounded-lg flex items-center justify-between">
-                      <span className="text-white">{item.label}</span>
-                      <span className="text-blue-400 font-bold">{item.value}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Show games if available */}
-            {cardGames && cardGames.length > 0 && (
-              <>
-                {teamList.length > 1 && gamesByTeam ? (
-                  /* Multiple teams - show comparison table */
-                  <>
-                    <h4 className="text-sm font-bold text-gray-400 uppercase mb-4">
-                      Streak Games Comparison
-                    </h4>
-                    <div
-                      className="grid gap-6 grid-cols-1 md:[grid-template-columns:repeat(var(--tie-cols),1fr)]"
-                      style={{ '--tie-cols': teamList.length } as CSSProperties}
-                    >
-                      {teamList.map(t => (
-                        <div key={t}>
-                          <div className="text-center mb-3">
-                            {gTD(t)?.logo_url && (
-                              <img
-                                src={gTD(t)!.logo_url}
-                                alt={t}
-                                className="w-12 h-12 object-contain mx-auto mb-2"
-                              />
-                            )}
-                            <div className="font-bold text-white">{t}</div>
-                            <div className="text-xs text-gray-400">{gamesByTeam[t]?.length || 0} games</div>
-                          </div>
-                          <div className="space-y-2 max-h-96 overflow-y-auto">
-                            {(gamesByTeam[t] || []).sort((a, b) => {
-                              if (a.game_date && b.game_date) {
-                                return new Date(b.game_date).getTime() - new Date(a.game_date).getTime();
-                              }
-                              return b.season - a.season || b.week - a.week;
-                            }).map((toss, idx) => {
-                              const game = gGFT(toss);
-                              const teamWonToss = toss.winner === t;
-                              return (
-                                <button
-                                  key={idx}
-                                  onClick={() => {
-                                    const opponent = teamWonToss ? toss.loser : toss.winner;
-                                    let gameResult = null;
-                                    if (game && game.home_score !== null) {
-                                      if (game.home_score === game.away_score) {
-                                        gameResult = 'tie';
-                                      } else {
-                                        const gameWinner = (game.home_score ?? 0) > (game.away_score ?? 0) ? game.home_team : game.away_team;
-                                        gameResult = t === gameWinner ? 'won' : 'lost';
-                                      }
-                                    }
-                                    setClickedGame({
-                                      ...toss,
-                                      game,
-                                      opponent,
-                                      gameResult,
-                                      regularTossWon: toss.toss_type === 'Regular' ? teamWonToss : null,
-                                      otTossWon: toss.toss_type === 'Overtime' ? teamWonToss : null,
-                                      hasOT: false,
-                                      title: formatWeekLabel(toss),
-                                      season: toss.season,
-                                      week: toss.week
-                                    });
-                                  }}
-                                  className="w-full flex items-center gap-3 px-3 py-3 rounded-lg hover:bg-[#0f172a] transition text-sm"
-                                  style={{ borderLeft: `3px solid ${teamWonToss ? '#22c55e' : '#ef4444'}`, backgroundColor: '#1a1f3a' }}
-                                >
-                                  <div className="w-20 flex-shrink-0">
-                                    <div className="text-[11px] font-semibold text-gray-300 tabular-nums leading-tight">{toss.game_date ? formatGameDate(toss.game_date) : '—'}</div>
-                                    <div className="text-[10px] text-gray-600 mt-0.5 leading-tight">{toss.season} · {formatWeekLabelCompact(toss)}</div>
-                                  </div>
-                                  <div className="flex-1 min-w-0">
-                                    <span className={`text-xs font-bold ${teamWonToss ? 'text-green-400' : 'text-red-400'}`}>{toss.winner}</span>
-                                    <span className="text-gray-600 text-[10px] mx-1.5">won toss</span>
-                                    <span className="text-gray-500 text-xs">{toss.loser}</span>
-                                  </div>
-                                  {game && (
-                                    <div className="text-right flex-shrink-0 w-16">
-                                      <div className="text-[10px] text-gray-600 tabular-nums">{game.home_score}–{game.away_score}</div>
-                                    </div>
-                                  )}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </>
-                ) : (
-                  /* Single team - show list */
-                  <>
-                    <h4 className="text-sm font-bold text-gray-400 uppercase mb-4">
-                      Games ({cardGames.length})
-                    </h4>
-                    <div className="space-y-2 max-h-96 overflow-y-auto">
-                      {[...cardGames].sort((a, b) => {
-                        // Most recent first
-                        if (a.game_date && b.game_date) {
-                          const dateCompare = new Date(b.game_date).getTime() - new Date(a.game_date).getTime();
-                          if (dateCompare !== 0) return dateCompare;
-                        } else if (a.season !== b.season) {
-                          return b.season - a.season;
-                        } else if (a.week !== b.week) {
-                          return b.week - a.week;
-                        }
-
-                        // Same date - check if same game
-                        const sameGame = (
-                          a.game_date === b.game_date &&
-                          ((a.winner === b.winner && a.loser === b.loser) ||
-                           (a.winner === b.loser && a.loser === b.winner))
-                        );
-
-                        if (sameGame) {
-                          // OT happened after Regular, so OT appears first (above) in descending order
-                          if (a.toss_type === 'Overtime' && b.toss_type === 'Regular') return -1;
-                          if (a.toss_type === 'Regular' && b.toss_type === 'Overtime') return 1;
-                        }
-
-                        return 0;
-                      }).map((toss, idx) => {
-                        const game = gGFT(toss);
-                        const isOT = toss.toss_type === 'Overtime';
-                        const teamWonToss = toss.winner === team;
-
-                        return (
-                          <button
-                            key={idx}
-                            onClick={() => {
-                              const opponent = teamWonToss ? toss.loser : toss.winner;
-                              let gameResult = null;
-                              if (game && game.home_score !== null) {
-                                if (game.home_score === game.away_score) {
-                                  gameResult = 'tie';
-                                } else {
-                                  const gameWinner = (game.home_score ?? 0) > (game.away_score ?? 0) ? game.home_team : game.away_team;
-                                  gameResult = team === gameWinner ? 'won' : 'lost';
-                                }
-                              }
-                              setClickedGame({
-                                ...toss,
-                                game,
-                                opponent,
-                                gameResult,
-                                regularTossWon: toss.toss_type === 'Regular' ? teamWonToss : null,
-                                otTossWon: toss.toss_type === 'Overtime' ? teamWonToss : null,
-                                hasOT: false,
-                                title: formatWeekLabel(toss),
-                                season: toss.season,
-                                week: toss.week
-                              });
-                            }}
-                            className="w-full flex items-center gap-3 px-3 py-3 rounded-lg hover:bg-[#0f172a] transition text-sm"
-                            style={{ borderLeft: `3px solid ${teamWonToss ? '#22c55e' : '#ef4444'}`, backgroundColor: '#1a1f3a' }}
-                          >
-                            <div className="w-20 flex-shrink-0">
-                              <div className="text-[11px] font-semibold text-gray-300 tabular-nums leading-tight">{toss.game_date ? formatGameDate(toss.game_date) : '—'}</div>
-                              <div className="text-[10px] text-gray-600 mt-0.5 leading-tight">
-                                {toss.season} · {formatWeekLabelCompact(toss)}
-                                {isOT && <span className="text-yellow-400 ml-1">OT</span>}
-                              </div>
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <span className={`text-xs font-bold ${teamWonToss ? 'text-green-400' : 'text-red-400'}`}>{toss.winner}</span>
-                              <span className="text-gray-600 text-[10px] mx-1.5">won toss</span>
-                              <span className="text-gray-500 text-xs">{toss.loser}</span>
-                            </div>
-                            {game && (
-                              <div className="text-right flex-shrink-0 w-16">
-                                <div className="text-[10px] text-gray-600 tabular-nums">{game.home_score}–{game.away_score}</div>
-                              </div>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </>
-                )}
-              </>
-            )}
-          </div>
-        )}
-
-        {/* Game Detail Modal */}
-        {clickedGame && (
-          <GameDetailModal
-            clickedCell={clickedGame}
-            teamAbbr={team || null}
-            getTeamData={gTD}
-            onClose={() => setClickedGame(null)}
-          />
-        )}
-      </div>
-    );
-  }), [expandedRecord]);
-
-  RecordCard.displayName = 'RecordCard';
+  // Scatter points with a small, stable jitter so overlapping logos separate.
+  // (Deterministic per team: Math.random() here made logos jump on every re-render.)
+  const scatterData = useMemo(() => filteredTeamStats.map(team => {
+    let h = 0;
+    for (const ch of team.abbr) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    const jx = ((h % 1000) / 1000 - 0.5) * 2;
+    const jy = (((h >>> 10) % 1000) / 1000 - 0.5) * 3;
+    return { ...team, tossWinPct: team.tossWinPct + jx, gameWinPct: team.gameWinPct + jy };
+  }), [filteredTeamStats]);
 
   return (
     <div className="space-y-8">
@@ -644,6 +632,8 @@ const RecordsView = memo(function RecordsView({
             games={records.activeWinStreak.games}
             gamesByTeam={records.activeWinStreak.gamesByTeam}
             recordKey="active-win"
+            expandedRecord={expandedRecord}
+            setExpandedRecord={setExpandedRecord}
             getGameForToss={getGameForToss}
             getTeamData={getTeamData}
           />
@@ -656,6 +646,8 @@ const RecordsView = memo(function RecordsView({
             games={records.activeLoseStreak.games}
             gamesByTeam={records.activeLoseStreak.gamesByTeam}
             recordKey="active-lose"
+            expandedRecord={expandedRecord}
+            setExpandedRecord={setExpandedRecord}
             getGameForToss={getGameForToss}
             getTeamData={getTeamData}
           />
@@ -675,6 +667,8 @@ const RecordsView = memo(function RecordsView({
             games={records.longestTossWinStreak.games}
             gamesByTeam={records.longestTossWinStreak.gamesByTeam}
             recordKey="longest-win"
+            expandedRecord={expandedRecord}
+            setExpandedRecord={setExpandedRecord}
             getGameForToss={getGameForToss}
             getTeamData={getTeamData}
           />
@@ -687,6 +681,8 @@ const RecordsView = memo(function RecordsView({
             games={records.longestTossLoseStreak.games}
             gamesByTeam={records.longestTossLoseStreak.gamesByTeam}
             recordKey="longest-lose"
+            expandedRecord={expandedRecord}
+            setExpandedRecord={setExpandedRecord}
             getGameForToss={getGameForToss}
             getTeamData={getTeamData}
           />
@@ -703,6 +699,8 @@ const RecordsView = memo(function RecordsView({
             team={records.bestTossWinPct.team}
             subtext={`${records.bestTossWinPct.wins} wins in ${records.bestTossWinPct.total} tosses`}
             recordKey="best-pct"
+            expandedRecord={expandedRecord}
+            setExpandedRecord={setExpandedRecord}
             breakdown={records.bestTossWinPct.byYear}
             getGameForToss={getGameForToss}
             getTeamData={getTeamData}
@@ -713,6 +711,8 @@ const RecordsView = memo(function RecordsView({
             team={records.worstTossWinPct.team}
             subtext={`${records.worstTossWinPct.wins} wins in ${records.worstTossWinPct.total} tosses`}
             recordKey="worst-pct"
+            expandedRecord={expandedRecord}
+            setExpandedRecord={setExpandedRecord}
             breakdown={records.worstTossWinPct.byYear}
             getGameForToss={getGameForToss}
             getTeamData={getTeamData}
@@ -723,6 +723,8 @@ const RecordsView = memo(function RecordsView({
             team={records.bestConversion.team}
             subtext={`Won game ${records.bestConversion.gameWins} of ${records.bestConversion.tossWins} times after toss win`}
             recordKey="best-conversion"
+            expandedRecord={expandedRecord}
+            setExpandedRecord={setExpandedRecord}
             breakdown={records.bestConversion.byOpponent}
             getGameForToss={getGameForToss}
             getTeamData={getTeamData}
@@ -734,6 +736,8 @@ const RecordsView = memo(function RecordsView({
             subtext={`${records.mostConsecutiveDefers.startDate} - ${records.mostConsecutiveDefers.endDate}`}
             games={records.mostConsecutiveDefers.games}
             recordKey="most-defers"
+            expandedRecord={expandedRecord}
+            setExpandedRecord={setExpandedRecord}
             getGameForToss={getGameForToss}
             getTeamData={getTeamData}
           />
@@ -751,6 +755,8 @@ const RecordsView = memo(function RecordsView({
             subtext={`vs ${records.mostLopsidedRivalry.opponent} (${records.mostLopsidedRivalry.percentage}%)`}
             games={records.mostLopsidedRivalry.games}
             recordKey="lopsided"
+            expandedRecord={expandedRecord}
+            setExpandedRecord={setExpandedRecord}
             getGameForToss={getGameForToss}
             getTeamData={getTeamData}
           />
@@ -761,6 +767,8 @@ const RecordsView = memo(function RecordsView({
             subtext={`vs ${records.longestH2HStreak.opponent}`}
             games={records.longestH2HStreak.games}
             recordKey="h2h-streak"
+            expandedRecord={expandedRecord}
+            setExpandedRecord={setExpandedRecord}
             getGameForToss={getGameForToss}
             getTeamData={getTeamData}
           />
@@ -778,6 +786,8 @@ const RecordsView = memo(function RecordsView({
             subtext={`${records.bestSeasonRecord.season} season (${records.bestSeasonRecord.percentage}%)`}
             games={records.bestSeasonRecord.games}
             recordKey="best-season"
+            expandedRecord={expandedRecord}
+            setExpandedRecord={setExpandedRecord}
             getGameForToss={getGameForToss}
             getTeamData={getTeamData}
           />
@@ -788,6 +798,8 @@ const RecordsView = memo(function RecordsView({
             subtext={`${records.worstSeasonRecord.season} season (${records.worstSeasonRecord.percentage}%)`}
             games={records.worstSeasonRecord.games}
             recordKey="worst-season"
+            expandedRecord={expandedRecord}
+            setExpandedRecord={setExpandedRecord}
             getGameForToss={getGameForToss}
             getTeamData={getTeamData}
           />
@@ -949,7 +961,7 @@ const RecordsView = memo(function RecordsView({
                               <div className="bg-[#0a0e1a] border-2 border-gray-700 rounded-lg p-3 shadow-xl">
                                 <div className="flex items-center gap-2 mb-2">
                                   {teamData?.logo_url && (
-                                    <img src={teamData.logo_url} alt={data.abbr} className="w-8 h-8" />
+                                    <Image width={32} height={32} src={teamData.logo_url} alt={data.abbr} className="w-8 h-8" />
                                   )}
                                   <div className="font-bold text-white">{data.abbr}</div>
                                 </div>
@@ -966,16 +978,11 @@ const RecordsView = memo(function RecordsView({
                       />
 
                       <Scatter
-                        data={filteredTeamStats.map(team => ({
-                          ...team,
-                          // Add jitter to prevent overlap
-                          tossWinPct: team.tossWinPct + (Math.random() - 0.5) * 2,
-                          gameWinPct: team.gameWinPct + (Math.random() - 0.5) * 3
-                        }))}
-                        shape={(props: any) => {
-                          const { cx, cy, payload } = props;
-                          const teamData = getTeamData(payload.abbr);
-                          if (!teamData?.logo_url) return <g />;
+                        data={scatterData}
+                        shape={(props: { cx?: number; cy?: number; payload?: TeamStat }) => {
+                          const { cx = 0, cy = 0, payload } = props;
+                          const teamData = payload ? getTeamData(payload.abbr) : undefined;
+                          if (!payload || !teamData?.logo_url) return <g />;
 
                           return (
                             <g style={{ cursor: 'pointer' }} onClick={() => onTeamClick(payload.abbr)}>

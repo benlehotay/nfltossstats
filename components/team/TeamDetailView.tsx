@@ -1,39 +1,76 @@
 'use client';
 
-import { useState, useEffect, useMemo, memo } from 'react';
+import { useState, useMemo, memo } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { formatGameDate } from '@/lib/calculations';
-import { formatWeekLabel, formatWeekLabelCompact } from '@/lib/tossUtils';
-import { Toss, Game, Team } from '@/lib/types';
+import { compareTossesChronologically, formatWeekLabel, formatWeekLabelCompact, gameWinner, isDeferEra } from '@/lib/tossUtils';
+import { Toss, Game, Team, ClickedGame } from '@/lib/types';
 import GameDetailModal from './GameDetailModal';
 
 interface TeamDetailViewProps {
   teamAbbr: string;
   tosses: Toss[];
-  games: Game[];
-  teams: Team[];
   getTeamData: (abbr: string) => Team | undefined;
   getGameForToss: (toss: Toss) => Game | undefined;
   summaryContent?: React.ReactNode;
 }
 
+type GameResult = ClickedGame['gameResult'];
+
+/** One square on the season timeline (all tosses for one game). */
+interface GanttCell {
+  tosses: Toss[];
+  regularTossWon: boolean | null;
+  otTossWon: boolean | null;
+  opponent: string;
+  game: Game | undefined;
+  gameResult: GameResult;
+  week: number;
+  roundName: string | null;
+  hasOT: boolean;
+}
+
+interface SeasonGantt {
+  preseason: (GanttCell | null)[];
+  preseasonActualWeeks: number;
+  regular: (GanttCell | null)[];
+  postseason: (GanttCell | null)[];
+}
+
+/** One row of the Game Log: the opening toss plus the OT toss, if any. */
+interface GameLogEntry extends Toss {
+  regularToss: Toss;
+  otToss: Toss | null;
+}
+
+function resultFor(game: Game | undefined, teamAbbr: string): GameResult {
+  if (!game || game.home_score == null || game.away_score == null) return null;
+  const w = gameWinner(game);
+  return w === null ? 'tie' : w === teamAbbr ? 'won' : 'lost';
+}
+
+function cellToClickedGame(cell: GanttCell, title: string, season: number): ClickedGame {
+  return { ...cell.tosses[0], ...cell, title, season };
+}
+
+const GAMES_PER_PAGE = 25;
+
 const TeamDetailView = memo(function TeamDetailView({
-  teamAbbr, tosses, games, teams, getTeamData, getGameForToss, summaryContent
+  teamAbbr, tosses, getTeamData, getGameForToss, summaryContent
 }: TeamDetailViewProps) {
   const router = useRouter();
   const [seasonFilter, setSeasonFilter] = useState('last5');
-  const [customSeasonStart, setCustomSeasonStart] = useState(0);
-  const [customSeasonEnd, setCustomSeasonEnd] = useState(0);
-  const [currentPage, setCurrentPage] = useState(1);
   const [selectedGameTypes, setSelectedGameTypes] = useState(['Regular Season', 'Postseason']);
-  const [clickedCell, setClickedCell] = useState<any>(null);
+  const [clickedCell, setClickedCell] = useState<ClickedGame | null>(null);
   const [ganttMode, setGanttMode] = useState<'toss' | 'game'>('toss');
   const [logMode, setLogMode] = useState<'toss' | 'game'>('toss');
-  const GAMES_PER_PAGE = 25;
 
   const teamData = getTeamData(teamAbbr);
-  const teamTosses = tosses.filter(t => t.winner === teamAbbr || t.loser === teamAbbr);
+  const teamTosses = useMemo(
+    () => tosses.filter(t => t.winner === teamAbbr || t.loser === teamAbbr),
+    [tosses, teamAbbr]
+  );
 
   // Get available seasons and game types
   const availableSeasons = useMemo(() =>
@@ -47,16 +84,20 @@ const TeamDetailView = memo(function TeamDetailView({
     return types.sort((a, b) => (order[a] || 99) - (order[b] || 99));
   }, [teamTosses]);
 
-  // Initialize custom season range
-  useEffect(() => {
-    if (availableSeasons.length > 0 && customSeasonStart === 0) {
-      setCustomSeasonStart(availableSeasons[availableSeasons.length - 1]);
-      setCustomSeasonEnd(availableSeasons[0]);
-    }
-  }, [availableSeasons, customSeasonStart]);
+  // Custom range defaults to the full span of the team's data (available on first render)
+  const [customSeasonStart, setCustomSeasonStart] = useState(() => availableSeasons[availableSeasons.length - 1] ?? 0);
+  const [customSeasonEnd, setCustomSeasonEnd] = useState(() => availableSeasons[0] ?? 0);
+
+  // Pagination resets to page 1 whenever a filter or the log mode changes
+  // (derived from a filter key instead of a reset effect, which costs an extra render)
+  const filterKey = [seasonFilter, customSeasonStart, customSeasonEnd, selectedGameTypes.join(','), logMode].join('|');
+  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
+  const currentPage = pageState.key === filterKey ? pageState.page : 1;
+  const setCurrentPage = (update: (p: number) => number) =>
+    setPageState({ key: filterKey, page: update(currentPage) });
 
   // Filter tosses by season range AND game type
-  const filteredTeamTosses = teamTosses.filter(toss => {
+  const filteredTeamTosses = useMemo(() => teamTosses.filter(toss => {
     let includeBasedOnSeason = true;
     if (seasonFilter === 'last1') {
       const recentSeasons = availableSeasons.slice(0, 1);
@@ -78,28 +119,25 @@ const TeamDetailView = memo(function TeamDetailView({
     }
 
     return true;
-  });
+  }), [teamTosses, seasonFilter, availableSeasons, customSeasonStart, customSeasonEnd, selectedGameTypes]);
 
   const tossWins = filteredTeamTosses.filter(t => t.winner === teamAbbr).length;
   const tossWinPct = filteredTeamTosses.length > 0 ? Math.round((tossWins / filteredTeamTosses.length) * 100) : 0;
 
   const winningTosses = filteredTeamTosses.filter(t => t.winner === teamAbbr);
   const regularTossWins = winningTosses.filter(t => t.toss_type === 'Regular');
-  const defers = regularTossWins.filter(t => t.winner_choice === 'Defer').length;
-  const deferPct = regularTossWins.length > 0 ? Math.round((defers / regularTossWins.length) * 100) : 0;
+  const deferEligibleWins = regularTossWins.filter(isDeferEra); // deferring only legal from 2008
+  const defers = deferEligibleWins.filter(t => t.winner_choice === 'Defer').length;
+  const deferPct = deferEligibleWins.length > 0 ? Math.round((defers / deferEligibleWins.length) * 100) : 0;
 
   // Game win rate when winning toss
+  // Game win rate when winning the toss (ties have no winner and are left out)
   const tossWinsWithGames = winningTosses.filter(t => {
     const game = getGameForToss(t);
-    return game && game.home_score !== null && game.away_score !== null;
+    return game !== undefined && gameWinner(game) !== null;
   });
 
-  const gameWins = tossWinsWithGames.filter(t => {
-    const game = getGameForToss(t);
-    if (!game) return false;
-    const gameWinner = (game.home_score ?? 0) > (game.away_score ?? 0) ? game.home_team : game.away_team;
-    return teamAbbr === gameWinner;
-  }).length;
+  const gameWins = tossWinsWithGames.filter(t => gameWinner(getGameForToss(t)!) === teamAbbr).length;
 
   const gameWinPct = tossWinsWithGames.length > 0
     ? Math.round((gameWins / tossWinsWithGames.length) * 100)
@@ -113,7 +151,7 @@ const TeamDetailView = memo(function TeamDetailView({
     filteredTeamTosses.forEach(toss => {
       const game = getGameForToss(toss);
       if (game && game.home_score !== null && game.away_score !== null) {
-        const gameKey = `${game.season}-${game.week}-${game.home_team}-${game.away_team}`;
+        const gameKey = String(game.game_id);
         if (!gameIds.has(gameKey)) {
           gameIds.add(gameKey);
           uniqueGames.push(game);
@@ -163,56 +201,25 @@ const TeamDetailView = memo(function TeamDetailView({
   }, [teamGames, teamAbbr]);
 
   // Sort ALL tosses chronologically, Regular before OT for same game
-  const sortedGames = [...filteredTeamTosses]
-    .sort((a, b) => {
-      if (a.game_date && b.game_date) {
-        const dateCompare = new Date(a.game_date).getTime() - new Date(b.game_date).getTime();
-        if (dateCompare !== 0) return dateCompare;
-      } else if (a.season !== b.season) {
-        return a.season - b.season;
-      } else if (a.week !== b.week) {
-        return a.week - b.week;
+  const sortedGames = useMemo(
+    () => [...filteredTeamTosses].sort(compareTossesChronologically),
+    [filteredTeamTosses]
+  );
+
+  // Deduplicated game list (one entry per game for the Game Log view)
+  const uniqueGames = useMemo(() => {
+    const byGame = new Map<string, GameLogEntry>();
+    for (const toss of sortedGames) {
+      const key = String(toss.game_id);
+      const entry = byGame.get(key);
+      if (!entry) {
+        byGame.set(key, { ...toss, regularToss: toss, otToss: null });
+      } else if (toss.toss_type === 'Overtime' && !entry.otToss) {
+        entry.otToss = toss;
       }
-
-      const sameGame = (
-        a.game_date === b.game_date &&
-        ((a.winner === b.winner && a.loser === b.loser) ||
-         (a.winner === b.loser && a.loser === b.winner))
-      );
-
-      if (sameGame) {
-        if (a.toss_type === 'Regular' && b.toss_type === 'Overtime') return -1;
-        if (a.toss_type === 'Overtime' && b.toss_type === 'Regular') return 1;
-      }
-
-      return 0;
-    });
-
-  // Create deduplicated game list (one entry per game for Game Log view)
-  const uniqueGames: any[] = [];
-  const seenGames = new Set<string>();
-
-  sortedGames.forEach(toss => {
-    const gameKey = `${toss.game_date}-${toss.season}-${toss.week}-${[toss.winner, toss.loser].sort().join('-')}`;
-    if (!seenGames.has(gameKey)) {
-      seenGames.add(gameKey);
-
-      const otToss = sortedGames.find(t =>
-        t.game_date === toss.game_date &&
-        t.season === toss.season &&
-        t.week === toss.week &&
-        ((t.winner === toss.winner && t.loser === toss.loser) ||
-         (t.winner === toss.loser && t.loser === toss.winner)) &&
-        t.toss_type === 'Overtime'
-      );
-
-      uniqueGames.push({
-        ...toss,
-        regularToss: toss,
-        otToss: otToss || null
-      });
     }
-  });
+    return [...byGame.values()];
+  }, [sortedGames]);
 
   // Calculate current streak
   let currentStreak = 0;
@@ -226,25 +233,20 @@ const TeamDetailView = memo(function TeamDetailView({
     }
   }
 
-  // Pagination logic
-  const totalGamesCount = sortedGames.length;
+  // Pagination logic (counts the list actually shown: tosses or games)
+  const totalGamesCount = logMode === 'toss' ? sortedGames.length : uniqueGames.length;
   const totalPages = Math.ceil(totalGamesCount / GAMES_PER_PAGE);
   const showPagination = totalGamesCount > GAMES_PER_PAGE;
 
-  const displayList = logMode === 'toss' ? sortedGames : uniqueGames;
-  const displayGames = displayList.slice().reverse();
   const startIndex = (currentPage - 1) * GAMES_PER_PAGE;
   const endIndex = startIndex + GAMES_PER_PAGE;
-  const paginatedGames = displayGames.slice(startIndex, endIndex);
-
-  // Reset to page 1 when filters change
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [seasonFilter, customSeasonStart, customSeasonEnd, selectedGameTypes]);
+  const pageOf = <T,>(list: T[]) => list.slice().reverse().slice(startIndex, endIndex);
+  const paginatedTosses = logMode === 'toss' ? pageOf(sortedGames) : [];
+  const paginatedGameEntries = logMode === 'game' ? pageOf(uniqueGames) : [];
 
   // Prepare Gantt timeline data
   const ganttData = useMemo(() => {
-    const seasonData: Record<string, any> = {};
+    const seasonData: Record<string, SeasonGantt> = {};
 
     const hasPre2021Seasons = filteredTeamTosses.some(t => t.season < 2021);
 
@@ -260,7 +262,7 @@ const TeamDetailView = memo(function TeamDetailView({
         };
       }
 
-      let category: string, weekIndex: number;
+      let category: 'preseason' | 'regular' | 'postseason', weekIndex: number;
       const gameType = (toss.game_type || '').trim().toLowerCase();
       const weekNum = parseInt(String(toss.week));
       const isOT = toss.toss_type === 'Overtime';
@@ -280,19 +282,10 @@ const TeamDetailView = memo(function TeamDetailView({
 
       if (weekIndex >= 0 && weekIndex < weekArray.length) {
         const game = getGameForToss(toss);
-        let gameResult = null;
+        const gameResult = resultFor(game, teamAbbr);
+        const cell = weekArray[weekIndex];
 
-        if (game && game.home_score !== null && game.away_score !== null) {
-          if (game.home_score === game.away_score) {
-            gameResult = 'tie';
-          } else {
-            const teamScore = game.home_team === teamAbbr ? game.home_score : game.away_score;
-            const oppScore = game.home_team === teamAbbr ? game.away_score : game.home_score;
-            gameResult = (teamScore ?? 0) > (oppScore ?? 0) ? 'won' : 'lost';
-          }
-        }
-
-        if (!weekArray[weekIndex]) {
+        if (!cell) {
           weekArray[weekIndex] = {
             tosses: [toss],
             regularTossWon: !isOT ? (toss.winner === teamAbbr) : null,
@@ -305,13 +298,13 @@ const TeamDetailView = memo(function TeamDetailView({
             hasOT: isOT
           };
         } else {
-          weekArray[weekIndex].tosses.push(toss);
-          weekArray[weekIndex].hasOT = weekArray[weekIndex].hasOT || isOT;
+          cell.tosses.push(toss);
+          cell.hasOT = cell.hasOT || isOT;
 
           if (isOT) {
-            weekArray[weekIndex].otTossWon = toss.winner === teamAbbr;
-          } else if (weekArray[weekIndex].regularTossWon === null) {
-            weekArray[weekIndex].regularTossWon = toss.winner === teamAbbr;
+            cell.otTossWon = toss.winner === teamAbbr;
+          } else if (cell.regularTossWon === null) {
+            cell.regularTossWon = toss.winner === teamAbbr;
           }
         }
       }
@@ -561,7 +554,7 @@ const TeamDetailView = memo(function TeamDetailView({
                       {/* Preseason */}
                       {selectedGameTypes.includes('Preseason') && (
                         <div className="flex gap-0.5">
-                          {data.preseason.map((cell: any, idx: number) => {
+                          {data.preseason.map((cell, idx) => {
                             let fillColor = 'bg-gray-800';
 
                             if (ganttMode === 'toss') {
@@ -580,7 +573,7 @@ const TeamDetailView = memo(function TeamDetailView({
                               <div
                                 key={`pre-${idx}`}
                                 className={`relative w-6 h-8 rounded-md ${fillColor} ${cell ? 'hover:opacity-80 hover:ring-2 hover:ring-blue-400 cursor-pointer' : ''} transition overflow-hidden`}
-                                onClick={() => cell && setClickedCell({ ...cell, title: cell.roundName || `Pre Week ${idx + 1}`, season })}
+                                onClick={() => cell && setClickedCell(cellToClickedGame(cell, cell.roundName || `Pre Week ${idx + 1}`, Number(season)))}
                               >
                                 {ganttMode === 'toss' && cell && cell.hasOT && cell.otTossWon !== null && (
                                   <div
@@ -588,7 +581,7 @@ const TeamDetailView = memo(function TeamDetailView({
                                     style={{
                                       borderTop: cell.otTossWon
                                         ? (cell.regularTossWon ? '8px solid #166534' : '8px solid #22c55e')
-                                        : (cell.regularTossWon ? '#ef4444' : '8px solid #7f1d1d'),
+                                        : (cell.regularTossWon ? '8px solid #ef4444' : '8px solid #7f1d1d'),
                                       borderRight: cell.otTossWon
                                         ? (cell.regularTossWon ? '8px solid #166534' : '8px solid #22c55e')
                                         : (cell.regularTossWon ? '8px solid #ef4444' : '8px solid #7f1d1d'),
@@ -608,7 +601,7 @@ const TeamDetailView = memo(function TeamDetailView({
                       {/* Regular Season */}
                       {selectedGameTypes.includes('Regular Season') && (
                         <div className="flex gap-0.5">
-                          {data.regular.map((cell: any, idx: number) => {
+                          {data.regular.map((cell, idx) => {
                             let fillColor = 'bg-gray-800';
 
                             if (ganttMode === 'toss') {
@@ -627,7 +620,7 @@ const TeamDetailView = memo(function TeamDetailView({
                               <div
                                 key={`reg-${idx}`}
                                 className={`relative w-6 h-8 rounded-md ${fillColor} ${cell ? 'hover:opacity-80 hover:ring-2 hover:ring-blue-400 cursor-pointer' : ''} transition overflow-hidden`}
-                                onClick={() => cell && setClickedCell({ ...cell, title: `Week ${idx + 1}`, season })}
+                                onClick={() => cell && setClickedCell(cellToClickedGame(cell, `Week ${idx + 1}`, Number(season)))}
                               >
                                 {ganttMode === 'toss' && cell && cell.hasOT && cell.otTossWon !== null && (
                                   <div
@@ -655,7 +648,7 @@ const TeamDetailView = memo(function TeamDetailView({
                       {/* Postseason */}
                       {selectedGameTypes.includes('Postseason') && (
                         <div className="flex gap-0.5">
-                          {data.postseason.map((cell: any, idx: number) => {
+                          {data.postseason.map((cell, idx) => {
                             let fillColor = 'bg-gray-800';
 
                             if (ganttMode === 'toss') {
@@ -674,7 +667,7 @@ const TeamDetailView = memo(function TeamDetailView({
                               <div
                                 key={`post-${idx}`}
                                 className={`relative w-6 h-8 rounded-md ${fillColor} ${cell ? 'hover:opacity-80 hover:ring-2 hover:ring-blue-400 cursor-pointer' : ''} transition overflow-hidden`}
-                                onClick={() => cell && setClickedCell({ ...cell, title: cell.roundName || `Playoff Week ${idx + 1}`, season })}
+                                onClick={() => cell && setClickedCell(cellToClickedGame(cell, cell.roundName || `Playoff Week ${idx + 1}`, Number(season)))}
                               >
                                 {ganttMode === 'toss' && cell && cell.hasOT && cell.otTossWon !== null && (
                                   <div
@@ -788,21 +781,13 @@ const TeamDetailView = memo(function TeamDetailView({
             </div>
             {logMode === 'toss' ? (
               // COIN TOSS LOG - Show all tosses (Regular and OT separately)
-              paginatedGames.map((toss: any, idx: number) => {
+              paginatedTosses.map((toss, idx) => {
                 const isWinner = toss.winner === teamAbbr;
                 const opponent = isWinner ? toss.loser : toss.winner;
                 const opponentData = getTeamData(opponent);
                 const game = getGameForToss(toss);
 
-                let gameResult = null;
-                if (game && game.home_score !== null && game.away_score !== null) {
-                  if (game.home_score === game.away_score) {
-                    gameResult = 'tie';
-                  } else {
-                    const gameWinner = (game.home_score ?? 0) > (game.away_score ?? 0) ? game.home_team : game.away_team;
-                    gameResult = teamAbbr === gameWinner ? 'won' : 'lost';
-                  }
-                }
+                const gameResult = resultFor(game, teamAbbr);
 
                 const myScore = game ? (game.home_team === teamAbbr ? game.home_score : game.away_score) : null;
                 const theirScore = game ? (game.home_team === teamAbbr ? game.away_score : game.home_score) : null;
@@ -811,7 +796,7 @@ const TeamDetailView = memo(function TeamDetailView({
                   <div
                     key={idx}
                     onClick={() => {
-                      const modalData = {
+                      const modalData: ClickedGame = {
                         ...toss,
                         game,
                         opponent,
@@ -856,7 +841,7 @@ const TeamDetailView = memo(function TeamDetailView({
                           onClick={(e) => { e.stopPropagation(); onTeamClick(opponent); }}
                           className="hover:opacity-75 transition flex-shrink-0"
                         >
-                          <img src={opponentData.logo_url} alt={opponent} className="w-5 h-5 sm:w-6 sm:h-6 object-contain" />
+                          <Image width={24} height={24} src={opponentData.logo_url} alt={opponent} className="w-5 h-5 sm:w-6 sm:h-6 object-contain" />
                         </button>
                       )}
                       <span className="text-white text-sm font-bold truncate">{opponent}</span>
@@ -896,7 +881,7 @@ const TeamDetailView = memo(function TeamDetailView({
               })
             ) : (
               // GAME LOG - One entry per game with combined toss results
-              paginatedGames.map((gameEntry: any, idx: number) => {
+              paginatedGameEntries.map((gameEntry, idx) => {
                 const regularToss = gameEntry.regularToss;
                 const otToss = gameEntry.otToss;
                 const regularIsWinner = regularToss.winner === teamAbbr;
@@ -905,15 +890,7 @@ const TeamDetailView = memo(function TeamDetailView({
                 const opponentData = getTeamData(opponent);
                 const game = getGameForToss(regularToss);
 
-                let gameResult = null;
-                if (game && game.home_score !== null && game.away_score !== null) {
-                  if (game.home_score === game.away_score) {
-                    gameResult = 'tie';
-                  } else {
-                    const gameWinner = (game.home_score ?? 0) > (game.away_score ?? 0) ? game.home_team : game.away_team;
-                    gameResult = teamAbbr === gameWinner ? 'won' : 'lost';
-                  }
-                }
+                const gameResult = resultFor(game, teamAbbr);
 
                 const gameResultColor =
                   gameResult === 'tie' ? '#eab308' :
@@ -927,7 +904,7 @@ const TeamDetailView = memo(function TeamDetailView({
                   <div
                     key={idx}
                     onClick={() => {
-                      const modalData = {
+                      const modalData: ClickedGame = {
                         ...regularToss,
                         game,
                         opponent,
@@ -970,7 +947,7 @@ const TeamDetailView = memo(function TeamDetailView({
                           onClick={(e) => { e.stopPropagation(); onTeamClick(opponent); }}
                           className="hover:opacity-75 transition flex-shrink-0"
                         >
-                          <img src={opponentData.logo_url} alt={opponent} className="w-5 h-5 sm:w-6 sm:h-6 object-contain" />
+                          <Image width={24} height={24} src={opponentData.logo_url} alt={opponent} className="w-5 h-5 sm:w-6 sm:h-6 object-contain" />
                         </button>
                       )}
                       <span className="text-white text-sm font-bold truncate">{opponent}</span>

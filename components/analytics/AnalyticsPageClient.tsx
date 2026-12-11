@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { calculateTeamStats } from '@/lib/calculations';
-import { Toss, Game, Team } from '@/lib/types';
+import { Toss, Game, Team, TeamStat } from '@/lib/types';
 import AnalyticsView from './AnalyticsView';
 
 interface AnalyticsPageClientProps {
@@ -18,13 +18,6 @@ export default function AnalyticsPageClient({ tosses, games, teams }: AnalyticsP
   // Filter state
   const [selectedTeams, setSelectedTeams] = useState<string[]>([]);
   const [seasonFilter, setSeasonFilter] = useState('last5');
-  const [customSeasonStart, setCustomSeasonStart] = useState(0);
-  const [customSeasonEnd, setCustomSeasonEnd] = useState(0);
-  const [selectedGameTypes, setSelectedGameTypes] = useState(['Regular Season', 'Postseason']);
-
-  // Sort state
-  const [sortBy, setSortBy] = useState('abbr');
-  const [sortDirection, setSortDirection] = useState('asc');
 
   // Derived helpers
   const availableSeasons = useMemo(() =>
@@ -32,13 +25,14 @@ export default function AnalyticsPageClient({ tosses, games, teams }: AnalyticsP
     [tosses]
   );
 
-  // Initialize custom range once data loads
-  useEffect(() => {
-    if (availableSeasons.length > 0 && customSeasonStart === 0) {
-      setCustomSeasonStart(availableSeasons[availableSeasons.length - 1]);
-      setCustomSeasonEnd(availableSeasons[0]);
-    }
-  }, [availableSeasons, customSeasonStart]);
+  // Custom range defaults to the full span of the data (available on first render)
+  const [customSeasonStart, setCustomSeasonStart] = useState(() => availableSeasons[availableSeasons.length - 1] ?? 0);
+  const [customSeasonEnd, setCustomSeasonEnd] = useState(() => availableSeasons[0] ?? 0);
+  const [selectedGameTypes, setSelectedGameTypes] = useState(['Regular Season', 'Postseason']);
+
+  // Sort state
+  const [sortBy, setSortBy] = useState<keyof TeamStat>('abbr');
+  const [sortDirection, setSortDirection] = useState('asc');
 
   const getTeamData = useMemo(() => {
     const map = new Map(teams.map(t => [t.abbreviation, t]));
@@ -92,8 +86,8 @@ export default function AnalyticsPageClient({ tosses, games, teams }: AnalyticsP
 
   const sortedTeamStats = useMemo(() => {
     return [...teamStats].sort((a, b) => {
-      const aVal = (a as any)[sortBy];
-      const bVal = (b as any)[sortBy];
+      const aVal = a[sortBy];
+      const bVal = b[sortBy];
 
       if (typeof aVal === 'string' && typeof bVal === 'string') {
         return sortDirection === 'asc' ? aVal.localeCompare(bVal) : bVal.localeCompare(aVal);
@@ -103,7 +97,7 @@ export default function AnalyticsPageClient({ tosses, games, teams }: AnalyticsP
     });
   }, [teamStats, sortBy, sortDirection]);
 
-  const handleSort = (column: string) => {
+  const handleSort = (column: keyof TeamStat) => {
     if (sortBy === column) {
       setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
     } else {
@@ -230,10 +224,7 @@ export default function AnalyticsPageClient({ tosses, games, teams }: AnalyticsP
         <AnalyticsView
           teamStats={sortedTeamStats}
           filteredTosses={filteredTosses}
-          games={games}
           teams={teams}
-          selectedTeams={selectedTeams}
-          setSelectedTeams={setSelectedTeams}
           getTeamData={getTeamData}
           getGameForToss={getGameForToss}
           sortBy={sortBy}

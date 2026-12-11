@@ -8,7 +8,7 @@ import {
   fetchAllGamesLite,
   fetchPostseasonTosses,
 } from '@/lib/supabase-server';
-import { maxSeason } from '@/lib/tossUtils';
+import { maxSeason, minSeason } from '@/lib/tossUtils';
 import {
   deriveFirstSeason,
   computeCorrelation,
@@ -149,7 +149,7 @@ export default async function ArticlePage({
       fetchTeams(),
     ]);
     const rankings = computeTeamRankings(rankingTosses, teams);
-    const firstSeason = 2010; // RankingToss has no season; use safe default
+    const firstSeason = minSeason(rankingTosses);
 
     return (
       <ArticleShell slug={slug} title="Which NFL Team Wins the Most Coin Tosses?" firstSeason={firstSeason}>
@@ -187,7 +187,7 @@ export default async function ArticlePage({
 
     return (
       <ArticleShell slug={slug} title="NFL Coin Toss Streaks: Who's Hot, Who's Not" firstSeason={firstSeason}>
-        <StreaksLeaderboard streaks={streaks} firstSeason={firstSeason} />
+        <StreaksLeaderboard streaks={streaks} />
       </ArticleShell>
     );
   }

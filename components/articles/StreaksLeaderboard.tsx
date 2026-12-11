@@ -5,10 +5,9 @@ import { formatWeekLabelCompact } from '@/lib/tossUtils';
 
 interface StreaksLeaderboardProps {
   streaks: ActiveStreak[];
-  firstSeason: number;
 }
 
-export default function StreaksLeaderboard({ streaks, firstSeason }: StreaksLeaderboardProps) {
+export default function StreaksLeaderboard({ streaks }: StreaksLeaderboardProps) {
   const winStreaks = streaks.filter(s => s.direction === 'W').slice(0, 10);
   const lossStreaks = streaks.filter(s => s.direction === 'L').slice(0, 10);
 

@@ -1,29 +1,28 @@
 'use client';
 
 import React, { useState, memo } from 'react';
-import { useRouter } from 'next/navigation';
 import { calculateOpponentStatsForTeam, formatGameDate } from '@/lib/calculations';
-import { formatWeekLabel, formatWeekLabelCompact } from '@/lib/tossUtils';
+import { formatWeekLabel, formatWeekLabelCompact, gameWinner, isDeferEra } from '@/lib/tossUtils';
 import { Toss, Game, Team, TeamStat, ClickedGame } from '@/lib/types';
 import GameDetailModal from '@/components/team/GameDetailModal';
+import Image from 'next/image';
 
 interface AnalyticsViewProps {
   teamStats: TeamStat[];
   filteredTosses: Toss[];
-  games: Game[];
   teams: Team[];
-  selectedTeams: string[];
-  setSelectedTeams: (teams: string[]) => void;
   getTeamData: (abbr: string) => Team | undefined;
   getGameForToss: (toss: Toss) => Game | undefined;
   sortBy: string;
   sortDirection: string;
-  onSort: (column: string) => void;
+  onSort: (column: keyof TeamStat) => void;
   onTeamClick: (abbr: string) => void;
 }
 
+type OpponentRow = ReturnType<typeof calculateOpponentStatsForTeam>[number];
+
 const AnalyticsView = memo(function AnalyticsView({
-  teamStats, filteredTosses, games, teams, selectedTeams, setSelectedTeams,
+  teamStats, filteredTosses, teams,
   getTeamData, getGameForToss, sortBy, sortDirection, onSort, onTeamClick
 }: AnalyticsViewProps) {
   const [expandedTeam, setExpandedTeam] = useState<string | null>(null);
@@ -38,14 +37,12 @@ const AnalyticsView = memo(function AnalyticsView({
   // Calculate key metrics
   const tossesWithGames = filteredTosses.filter(t => {
     const game = getGameForToss(t);
-    return game && game.home_score !== null && game.away_score !== null && t.toss_type === 'Regular';
+    return game && gameWinner(game) !== null && t.toss_type === 'Regular';
   });
 
   const tossWinnerWonGame = tossesWithGames.filter(t => {
     const game = getGameForToss(t);
-    if (!game) return false;
-    const gameWinner = (game.home_score ?? 0) > (game.away_score ?? 0) ? game.home_team : game.away_team;
-    return t.winner === gameWinner;
+    return game !== undefined && t.winner === gameWinner(game);
   }).length;
 
   const winCorrelation = tossesWithGames.length > 0
@@ -53,8 +50,9 @@ const AnalyticsView = memo(function AnalyticsView({
     : 0;
 
   const openingTossWins = filteredTosses.filter(t => t.toss_type === 'Regular');
-  const deferCount = openingTossWins.filter(t => t.winner_choice === 'Defer').length;
-  const deferRate = openingTossWins.length > 0 ? Math.round((deferCount / openingTossWins.length) * 100) : 0;
+  const deferEligibleWins = openingTossWins.filter(isDeferEra);
+  const deferCount = deferEligibleWins.filter(t => t.winner_choice === 'Defer').length;
+  const deferRate = deferEligibleWins.length > 0 ? Math.round((deferCount / deferEligibleWins.length) * 100) : 0;
 
   const SortIcon = ({ column }: { column: string }) => {
     if (sortBy !== column) return <span className="text-gray-600">⇅</span>;
@@ -203,20 +201,22 @@ const AnalyticsView = memo(function AnalyticsView({
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-800">
-              {displayedTeamStats.map((team, idx) => {
+              {displayedTeamStats.map((team) => {
                 const teamData = getTeamData(team.abbr);
                 const isExpanded = expandedTeam === team.abbr;
 
-                // Calculate opponent stats for this team
-                let opponentStats = calculateOpponentStatsForTeam(filteredTosses, team.abbr, getGameForToss);
+                // Opponent breakdown is only shown for the expanded row, so only compute it there
+                const opponentStats: OpponentRow[] = isExpanded
+                  ? calculateOpponentStatsForTeam(filteredTosses, team.abbr, getGameForToss)
+                  : [];
 
                 // Get sort settings for this team's opponents (default: matchups descending)
                 const currentSortBy = opponentSortBy[team.abbr] || 'matchups';
                 const currentSortDirection = opponentSortDirection[team.abbr] || 'desc';
 
                 // Sort opponent stats
-                opponentStats = [...opponentStats].sort((a: any, b: any) => {
-                  let aVal, bVal;
+                opponentStats.sort((a, b) => {
+                  let aVal: string | number, bVal: string | number;
 
                   switch (currentSortBy) {
                     case 'opponent':
@@ -237,10 +237,10 @@ const AnalyticsView = memo(function AnalyticsView({
                       aVal = a.tossWinPct; bVal = b.tossWinPct;
                   }
 
-                  if (typeof aVal === 'string') {
+                  if (typeof aVal === 'string' || typeof bVal === 'string') {
                     return currentSortDirection === 'asc'
-                      ? aVal.localeCompare(bVal)
-                      : bVal.localeCompare(aVal);
+                      ? String(aVal).localeCompare(String(bVal))
+                      : String(bVal).localeCompare(String(aVal));
                   }
 
                   return currentSortDirection === 'asc' ? aVal - bVal : bVal - aVal;
@@ -271,7 +271,7 @@ const AnalyticsView = memo(function AnalyticsView({
                       <td className="px-3 md:px-4 py-3">
                         <div className="flex items-center gap-2 md:gap-3">
                           {teamData && (
-                            <img
+                            <Image width={32} height={32}
                               src={teamData.logo_url}
                               alt={teamData.name}
                               className="w-7 h-7 md:w-8 md:h-8 object-contain flex-shrink-0"
@@ -385,7 +385,7 @@ const AnalyticsView = memo(function AnalyticsView({
                                     </tr>
                                   </thead>
                                   <tbody className="divide-y divide-gray-800">
-                                    {opponentStats.map((opp: any) => {
+                                    {opponentStats.map((opp) => {
                                       const oppData = getTeamData(opp.abbr);
                                       const opponentKey = `${team.abbr}-${opp.abbr}`;
                                       const isOppExpanded = expandedOpponent === opponentKey;
@@ -401,7 +401,7 @@ const AnalyticsView = memo(function AnalyticsView({
                                               <div className="flex items-center gap-3">
                                                 <span className="text-gray-400 text-sm">{isOppExpanded ? '▼' : '▶'}</span>
                                                 {oppData && (
-                                                  <img src={oppData.logo_url} alt={oppData.name} className="w-6 h-6 object-contain" />
+                                                  <Image width={24} height={24} src={oppData.logo_url} alt={oppData.name} className="w-6 h-6 object-contain" />
                                                 )}
                                                 <div>
                                                   <div className="font-bold text-white text-sm">{opp.abbr}</div>
@@ -449,12 +449,8 @@ const AnalyticsView = memo(function AnalyticsView({
 
                                                       let gameResult: 'won' | 'lost' | 'tie' | null = null;
                                                       if (game && game.home_score != null && game.away_score != null) {
-                                                        if (game.home_score === game.away_score) {
-                                                          gameResult = 'tie';
-                                                        } else {
-                                                          const gw = (game.home_score ?? 0) > (game.away_score ?? 0) ? game.home_team : game.away_team;
-                                                          gameResult = gw === team.abbr ? 'won' : 'lost';
-                                                        }
+                                                        const gw = gameWinner(game);
+                                                        gameResult = gw === null ? 'tie' : gw === team.abbr ? 'won' : 'lost';
                                                       }
 
                                                       return (
@@ -578,7 +574,7 @@ const AnalyticsView = memo(function AnalyticsView({
             <div className="space-y-1">
               {(() => {
                 // Calculate streaks for each team from filteredTosses
-                const teamStreaks: Record<string, any> = {};
+                const teamStreaks: Record<string, { abbr: string; maxWin: number; maxLoss: number; logo: string }> = {};
 
                 teams.forEach(team => {
                   const teamTosses = filteredTosses.filter(t =>
@@ -626,17 +622,17 @@ const AnalyticsView = memo(function AnalyticsView({
                   }
                 });
 
-                const sortedTeams = Object.values(teamStreaks).sort((a: any, b: any) => b.maxWin - a.maxWin);
+                const sortedTeams = Object.values(teamStreaks).sort((a, b) => b.maxWin - a.maxWin);
 
                 if (sortedTeams.length === 0) {
                   return <div className="text-gray-400 text-center py-4">No streak data available for selected filters</div>;
                 }
 
-                const globalMaxWin = Math.max(...sortedTeams.map((t: any) => t.maxWin), 1);
-                const globalMaxLoss = Math.max(...sortedTeams.map((t: any) => t.maxLoss), 1);
+                const globalMaxWin = Math.max(...sortedTeams.map(t => t.maxWin), 1);
+                const globalMaxLoss = Math.max(...sortedTeams.map(t => t.maxLoss), 1);
                 const globalMax = Math.max(globalMaxWin, globalMaxLoss);
 
-                return sortedTeams.map((team: any) => (
+                return sortedTeams.map((team) => (
                   <div key={team.abbr} className="flex items-center gap-2 py-1.5 px-3 bg-[#0f172a] rounded-lg hover:bg-[#151b30] transition">
                     {/* Clickable Team Logo + Name */}
                     <button
@@ -645,7 +641,7 @@ const AnalyticsView = memo(function AnalyticsView({
                       title={`View ${team.abbr} team page`}
                     >
                       {team.logo && (
-                        <img
+                        <Image width={24} height={24}
                           src={team.logo}
                           alt={team.abbr}
                           className="w-6 h-6 object-contain group-hover:scale-110 transition-transform"
@@ -698,7 +694,7 @@ const AnalyticsView = memo(function AnalyticsView({
       {/* Footnotes */}
       <div className="pt-4 border-t border-gray-800/40">
         <p className="text-[10px] text-gray-700 leading-relaxed">
-          * Defer Rate is calculated as defers ÷ opening coin toss wins. Overtime tosses are excluded — the opening toss winner makes the strategic choice; OT toss outcomes are independent.
+          * Defer Rate is calculated as defers ÷ opening coin toss wins, 2008 onward (deferring was not allowed before 2008). Overtime tosses are excluded — the opening toss winner makes the strategic choice; OT toss outcomes are independent.
         </p>
       </div>
     </div>
