@@ -63,7 +63,7 @@ export default function Navbar() {
             </div>
 
             <div>
-              <h1
+              <div
                 className="leading-none font-bold"
                 style={{ fontSize: 'clamp(1.5rem, 5vw, 2.4rem)', fontFamily: "var(--font-barlow), sans-serif", letterSpacing: '0.02em' }}
               >
@@ -74,7 +74,7 @@ export default function Navbar() {
                   backgroundClip: 'text',
                 }}>NFLTossStats</span>
                 <span style={{ color: '#94a3b8', fontSize: 'clamp(1.1rem, 3.5vw, 1.8rem)' }}>.com</span>
-              </h1>
+              </div>
 
               {/* Badge pills — visible sm+ */}
               <div className="hidden sm:flex items-center gap-2 mt-0.5">

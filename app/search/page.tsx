@@ -7,7 +7,7 @@ import SearchPageClient from '@/components/search/SearchPageClient';
 export const revalidate = 86400;
 
 export const metadata: Metadata = {
-  title: 'Search — NFLTossStats.com',
+  title: 'Search the Coin Toss Database',
   description: 'Ask any question about NFL coin toss history — by team, matchup, season range, or outcome.',
   alternates: { canonical: '/search' },
 };

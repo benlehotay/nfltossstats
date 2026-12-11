@@ -23,9 +23,9 @@ export async function generateMetadata(
   const teams = await fetchTeams(); // deduplicated by Next.js fetch cache
   const team = teams.find(t => t.abbreviation === abbr);
 
-  if (!team) return { title: 'Team Not Found — NFLTossStats.com' };
+  if (!team) return { title: 'Team Not Found' };
 
-  const title = `${team.name} Coin Toss Stats — NFLTossStats.com`;
+  const title = `${team.name} Coin Toss Stats`;
   const description = `Complete NFL coin toss history for the ${team.name}. Win rates, defer trends, active streaks, and season-by-season breakdowns.`;
 
   return {
