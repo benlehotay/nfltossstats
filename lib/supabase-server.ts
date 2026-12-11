@@ -34,12 +34,13 @@ export interface PostseasonToss extends TossLite {
 }
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+// Read-only public key: either the new publishable key (sb_publishable_...) or the legacy anon JWT.
 const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
-const headers = {
-  'apikey': SUPABASE_ANON_KEY,
-  'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
-};
+// New sb_ keys are not JWTs and must only travel in `apikey`; legacy JWTs also go in Authorization.
+const headers: Record<string, string> = SUPABASE_ANON_KEY.startsWith('sb_')
+  ? { apikey: SUPABASE_ANON_KEY }
+  : { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` };
 
 const DAY = 86400;
 
@@ -102,7 +103,7 @@ export async function fetchTeamData(abbr: string): Promise<{ tosses: Toss[]; gam
 export async function fetchTeams(): Promise<Team[]> {
   const res = await fetch(
     `${SUPABASE_URL}/rest/v1/teams?select=*&order=abbreviation`,
-    { headers, next: { revalidate: DAY } }
+    { headers, next: { revalidate: DAY, tags: ['teams'] } }
   );
   if (!res.ok) throw new Error(`Failed to fetch teams: ${res.statusText}`);
   return res.json();
