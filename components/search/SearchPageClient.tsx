@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Toss, Game, Team, ClickedGame } from '@/lib/types';
 import { SITE_URL } from '@/lib/config';
+import { CompactDataset, decodeDataset } from '@/lib/tossData';
 import { formatGameDate } from '@/lib/calculations';
 import { formatWeekLabel, formatWeekLabelCompact } from '@/lib/tossUtils';
 import { parseSearchQuery } from '@/lib/search/parseSearchQuery';
@@ -15,14 +16,14 @@ import ShareButton from '@/components/shared/ShareButton';
 import Image from 'next/image';
 
 interface SearchPageClientProps {
-  tosses: Toss[];
-  games: Game[];
+  data: CompactDataset;
   teams: Team[];
 }
 
 const RESULTS_PAGE_SIZE = 50;
 
-export default function SearchPageClient({ tosses, games, teams }: SearchPageClientProps) {
+export default function SearchPageClient({ data, teams }: SearchPageClientProps) {
+  const { tosses, games } = useMemo(() => decodeDataset(data), [data]);
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialQuery = searchParams.get('q') ?? '';

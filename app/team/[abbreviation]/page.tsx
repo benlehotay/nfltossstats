@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { fetchTeamTosses, fetchTeamGames, fetchTeams, fetchTossesForRankings } from '@/lib/supabase-server';
+import { fetchAllData, fetchTeamData, fetchTeams } from '@/lib/supabase-server';
 import { SITE_URL } from '@/lib/config';
 import { calculateTeamStats } from '@/lib/calculations';
 import { computeTeamRankings } from '@/lib/teamSummary';
@@ -42,12 +42,11 @@ export default async function TeamPage(
   const { abbreviation } = await params;
   const abbr = abbreviation.toUpperCase();
 
-  // Parallel fetch: team-scoped data + minimal rankings dataset
-  const [tosses, games, teams, rankingTosses] = await Promise.all([
-    fetchTeamTosses(abbr),
-    fetchTeamGames(abbr),
+  // Team-scoped slice for the page + the full set (server-side only) for rankings
+  const [{ tosses, games }, teams, { tosses: rankingTosses }] = await Promise.all([
+    fetchTeamData(abbr),
     fetchTeams(),
-    fetchTossesForRankings(),
+    fetchAllData(),
   ]);
 
   const team = teams.find(t => t.abbreviation === abbr);

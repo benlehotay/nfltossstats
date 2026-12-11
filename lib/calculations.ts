@@ -210,7 +210,8 @@ export function calculateAllRecords(
       teamTosses[team].push(toss);
     });
   });
-  const teamList = Object.keys(teamTosses);
+  // Alphabetical so ties resolve the same way regardless of input order
+  const teamList = Object.keys(teamTosses).sort();
 
   // Longest win / lose streaks (each toss counts, Regular and OT)
   let longestWin = emptyStreak();
@@ -262,8 +263,9 @@ export function calculateAllRecords(
         value: `${Math.round((yearBreakdown[year].wins / yearBreakdown[year].total) * 100)}%`,
       }));
 
-    if (pct > bestPct.percentage) bestPct = { team, percentage: pct, wins, total, byYear };
-    if (pct < worstPct.percentage) worstPct = { team, percentage: pct, wins, total, byYear };
+    // Ties go to the larger sample
+    if (pct > bestPct.percentage || (pct === bestPct.percentage && total > bestPct.total)) bestPct = { team, percentage: pct, wins, total, byYear };
+    if (pct < worstPct.percentage || (pct === worstPct.percentage && total > worstPct.total)) worstPct = { team, percentage: pct, wins, total, byYear };
   });
 
   // Best conversion rate (toss win → game win), decisive games only (ties excluded)
@@ -300,7 +302,7 @@ export function calculateAllRecords(
         value: `${Math.round((oppBreakdown[opp].gameWins / oppBreakdown[opp].tossWins) * 100)}%`,
       }));
 
-    if (pct > bestConv.percentage) {
+    if (pct > bestConv.percentage || (pct === bestConv.percentage && decided.length > bestConv.tossWins)) {
       bestConv = { team, percentage: pct, tossWins: decided.length, gameWins, byOpponent };
     }
   });
@@ -324,12 +326,13 @@ export function calculateAllRecords(
       (byOpponent[opp] ??= []).push(toss);
     });
 
-    Object.entries(byOpponent).forEach(([opp, list]) => {
+    Object.entries(byOpponent).sort(([a], [b]) => a.localeCompare(b)).forEach(([opp, list]) => {
       const wins = list.filter(t => t.winner === team).length;
       const losses = list.length - wins;
       if (list.length >= 5) {
         const pct = Math.round((wins / list.length) * 100);
-        if (pct > mostLopsided.percentage) {
+        const leaderTotal = mostLopsided.wins + mostLopsided.losses;
+        if (pct > mostLopsided.percentage || (pct === mostLopsided.percentage && list.length > leaderTotal)) {
           mostLopsided = { team, opponent: opp, wins, losses, percentage: pct, games: list };
         }
       }
@@ -354,8 +357,9 @@ export function calculateAllRecords(
       const losses = list.length - wins;
       const pct = Math.round((wins / list.length) * 100);
       const rec = { team, season: Number(season), wins, losses, percentage: pct, games: list };
-      if (pct > bestSeason.percentage) bestSeason = rec;
-      if (pct < worstSeason.percentage) worstSeason = rec;
+      const n = list.length;
+      if (pct > bestSeason.percentage || (pct === bestSeason.percentage && n > bestSeason.wins + bestSeason.losses)) bestSeason = rec;
+      if (pct < worstSeason.percentage || (pct === worstSeason.percentage && n > worstSeason.wins + worstSeason.losses)) worstSeason = rec;
     });
   });
 

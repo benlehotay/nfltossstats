@@ -1,5 +1,7 @@
+import { cache } from 'react';
+import { unstable_cache } from 'next/cache';
 import { Toss, Game, Team } from './types';
-import { RankingToss } from './teamSummary';
+import { CompactDataset, Dataset, DbGame, DbToss, decodeDataset, encodeDataset } from './tossData';
 
 // Minimal toss shape for article-level computations (heavier than RankingToss, lighter than full Toss)
 export interface TossLite {
@@ -39,99 +41,69 @@ const headers = {
   'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
 };
 
-// Fetch only the tosses involving a specific team (winner or loser).
-// Used server-side with Next.js fetch caching (revalidate = 1 day).
-export async function fetchTeamTosses(abbr: string): Promise<Toss[]> {
-  const res = await fetch(
-    `${SUPABASE_URL}/rest/v1/coin_tosses?select=*&or=(winner.eq.${abbr},loser.eq.${abbr})&order=season.desc,week.desc`,
-    { headers, next: { revalidate: 86400 } }
-  );
-  if (!res.ok) throw new Error(`Failed to fetch tosses for ${abbr}: ${res.statusText}`);
-  return res.json();
+const DAY = 86400;
+
+/**
+ * Read a whole table, page by page. PostgREST caps rows per response (the
+ * project's max-rows setting), so ask for an exact count and keep requesting
+ * ranges until we have every row. Ordered by a unique key so pages are stable.
+ */
+async function selectAll<T>(table: string, select: string, orderBy: string): Promise<T[]> {
+  const out: T[] = [];
+  const PAGE = 1000;
+  for (let from = 0; ; from += PAGE) {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/${table}?select=${select}&order=${orderBy}`,
+      {
+        headers: { ...headers, Range: `${from}-${from + PAGE - 1}`, Prefer: 'count=exact' },
+        // The result is cached once, compactly, by fetchDataset below; caching each
+        // raw page as well would only duplicate it.
+        cache: 'no-store',
+      }
+    );
+    if (!res.ok) throw new Error(`Failed to fetch ${table}: ${res.status} ${res.statusText}`);
+    const rows: T[] = await res.json();
+    out.push(...rows);
+    const total = Number(res.headers.get('content-range')?.split('/')[1]);
+    if (rows.length === 0 || (Number.isFinite(total) ? out.length >= total : rows.length < PAGE)) return out;
+  }
 }
 
-// Fetch only the games involving a specific team (home or away).
-export async function fetchTeamGames(abbr: string): Promise<Game[]> {
-  const res = await fetch(
-    `${SUPABASE_URL}/rest/v1/games?select=*&or=(home_team.eq.${abbr},away_team.eq.${abbr})`,
-    { headers, next: { revalidate: 86400 } }
-  );
-  if (!res.ok) throw new Error(`Failed to fetch games for ${abbr}: ${res.statusText}`);
-  return res.json();
+/**
+ * The entire toss + game history in compact form (see lib/tossData.ts).
+ * Fetched from Supabase at most once a day and shared by every page, instead of
+ * each page pulling ~5 MB of raw rows that were too big for Next's data cache.
+ */
+export const fetchDataset = unstable_cache(
+  async (): Promise<CompactDataset> => {
+    const [tosses, games] = await Promise.all([
+      selectAll<DbToss>('coin_tosses', 'game_id,toss_type,winner,loser,winner_choice,game_date,round_name', 'id'),
+      selectAll<DbGame>('games', 'game_id,season,week,game_type,date,home_team,away_team,home_score,away_score,venue,city,state', 'game_id'),
+    ]);
+    return encodeDataset(tosses, games);
+  },
+  ['toss-dataset-v1'],
+  { revalidate: DAY, tags: ['toss-dataset'] }
+);
+
+/** Decoded dataset for server-side computation (decoded once per request). */
+export const fetchAllData = cache(async (): Promise<Dataset> => decodeDataset(await fetchDataset()));
+
+/** One team's tosses (newest first) and games, cut from the shared dataset. */
+export async function fetchTeamData(abbr: string): Promise<{ tosses: Toss[]; games: Game[] }> {
+  const { tosses, games } = await fetchAllData();
+  return {
+    tosses: tosses.filter(t => t.winner === abbr || t.loser === abbr),
+    games: games.filter(g => g.home_team === abbr || g.away_team === abbr),
+  };
 }
 
-// Fetch only the 4 columns needed to compute league-wide rankings.
-// Much lighter than fetching all columns for all tosses (~500KB vs ~4MB).
-export async function fetchTossesForRankings(): Promise<RankingToss[]> {
-  const res = await fetch(
-    `${SUPABASE_URL}/rest/v1/coin_tosses?select=season,winner,loser,winner_choice,toss_type`,
-    { headers, next: { revalidate: 86400 } }
-  );
-  if (!res.ok) throw new Error(`Failed to fetch ranking data: ${res.statusText}`);
-  return res.json();
-}
-
-// Fetch every toss (full shape, incl. round_name) for the site-wide views
-// (Records, Analytics, Matchup Explorer, homepage). Field-limited + cached,
-// unlike the old client-side fetchTosses() in lib/supabase.ts which pulled
-// select=* with no cache and ran on every route via the root-layout provider.
-export async function fetchAllTosses(): Promise<Toss[]> {
-  const res = await fetch(
-    `${SUPABASE_URL}/rest/v1/coin_tosses?select=game_id,season,week,game_date,game_type,toss_type,winner,loser,winner_choice,round_name&order=season.desc,week.desc`,
-    { headers, next: { revalidate: 86400 } }
-  );
-  if (!res.ok) throw new Error(`Failed to fetch all tosses: ${res.statusText}`);
-  return res.json();
-}
-
-// Fetch every game (full shape). Same field set as the client-side
-// fetchGames() it replaces, just cached and server-side.
-export async function fetchAllGames(): Promise<Game[]> {
-  const res = await fetch(
-    `${SUPABASE_URL}/rest/v1/games?select=*`,
-    { headers, next: { revalidate: 86400 } }
-  );
-  if (!res.ok) throw new Error(`Failed to fetch all games: ${res.statusText}`);
-  return res.json();
-}
-
-// Fetch all teams. Small payload (32 rows); fine to reuse across pages.
+// Fetch all teams. Small payload (35 rows); fine to reuse across pages.
 export async function fetchTeams(): Promise<Team[]> {
   const res = await fetch(
     `${SUPABASE_URL}/rest/v1/teams?select=*&order=abbreviation`,
-    { headers, next: { revalidate: 86400 } }
+    { headers, next: { revalidate: DAY } }
   );
   if (!res.ok) throw new Error(`Failed to fetch teams: ${res.statusText}`);
-  return res.json();
-}
-
-// Fetch all tosses with season/week/game_type — used by article pages.
-// Heavier than fetchTossesForRankings but lighter than full Toss (~500KB vs ~4MB).
-export async function fetchAllTossesLite(): Promise<TossLite[]> {
-  const res = await fetch(
-    `${SUPABASE_URL}/rest/v1/coin_tosses?select=game_id,season,week,game_date,game_type,toss_type,winner,loser,winner_choice,round_name&order=season.asc,week.asc`,
-    { headers, next: { revalidate: 86400 } }
-  );
-  if (!res.ok) throw new Error(`Failed to fetch all tosses lite: ${res.statusText}`);
-  return res.json();
-}
-
-// Fetch all games (minimal columns) for correlation analysis in Article 2.
-export async function fetchAllGamesLite(): Promise<GameLite[]> {
-  const res = await fetch(
-    `${SUPABASE_URL}/rest/v1/games?select=game_id,home_team,away_team,home_score,away_score,game_type,season`,
-    { headers, next: { revalidate: 86400 } }
-  );
-  if (!res.ok) throw new Error(`Failed to fetch all games lite: ${res.statusText}`);
-  return res.json();
-}
-
-// Fetch postseason tosses with round_name — used by the Super Bowl article.
-export async function fetchPostseasonTosses(): Promise<PostseasonToss[]> {
-  const res = await fetch(
-    `${SUPABASE_URL}/rest/v1/coin_tosses?select=game_id,season,week,game_type,toss_type,winner,loser,winner_choice,round_name&game_type=eq.Postseason&order=season.desc,week.desc`,
-    { headers, next: { revalidate: 86400 } }
-  );
-  if (!res.ok) throw new Error(`Failed to fetch postseason tosses: ${res.statusText}`);
   return res.json();
 }

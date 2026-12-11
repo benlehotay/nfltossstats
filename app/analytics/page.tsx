@@ -1,15 +1,12 @@
-import { fetchAllTosses, fetchAllGames, fetchTeams } from '@/lib/supabase-server';
+import { fetchDataset, fetchTeams } from '@/lib/supabase-server';
 import AnalyticsPageClient from '@/components/analytics/AnalyticsPageClient';
 
 // Revalidate cached page once per day, matching the team/article pages.
 export const revalidate = 86400;
 
 export default async function AnalyticsPage() {
-  const [tosses, games, teams] = await Promise.all([
-    fetchAllTosses(),
-    fetchAllGames(),
-    fetchTeams(),
-  ]);
+  // Full history in compact form (decoded in the browser for interactive filtering)
+  const [data, teams] = await Promise.all([fetchDataset(), fetchTeams()]);
 
-  return <AnalyticsPageClient tosses={tosses} games={games} teams={teams} />;
+  return <AnalyticsPageClient data={data} teams={teams} />;
 }

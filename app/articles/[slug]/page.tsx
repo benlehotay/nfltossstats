@@ -1,13 +1,14 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { SITE_URL } from '@/lib/config';
-import {
-  fetchTossesForRankings,
-  fetchTeams,
-  fetchAllTossesLite,
-  fetchAllGamesLite,
-  fetchPostseasonTosses,
-} from '@/lib/supabase-server';
+import { fetchAllData, fetchTeams } from '@/lib/supabase-server';
+
+// Articles read the shared, cached dataset. Oldest-first matches the order the
+// article helpers were written against; the Super Bowl list wants newest first.
+async function tossesOldestFirst() {
+  const { tosses } = await fetchAllData();
+  return [...tosses].reverse();
+}
 import { maxSeason, minSeason } from '@/lib/tossUtils';
 import {
   deriveFirstSeason,
@@ -54,7 +55,7 @@ export async function generateMetadata({
 
   // Article 4 needs currentSeason for a dynamic title
   if (slug === 'nfl-coin-toss-season-report') {
-    const allTosses = await fetchAllTossesLite();
+    const allTosses = await tossesOldestFirst();
     const currentSeason = maxSeason(allTosses);
     const title = `${currentSeason} NFL Coin Toss Season Report`;
     const description = `Coin toss win rates, defer rates, and week-by-week breakdowns for every NFL team in the ${currentSeason} season.`;
@@ -145,7 +146,7 @@ export default async function ArticlePage({
   // ── Article 1: Win Rate Rankings ──────────────────────────────────────────
   if (slug === 'coin-toss-win-rate-rankings') {
     const [rankingTosses, teams] = await Promise.all([
-      fetchTossesForRankings(),
+      tossesOldestFirst(),
       fetchTeams(),
     ]);
     const rankings = computeTeamRankings(rankingTosses, teams);
@@ -160,12 +161,10 @@ export default async function ArticlePage({
 
   // ── Article 2: Does the Coin Toss Matter? ─────────────────────────────────
   if (slug === 'does-winning-nfl-coin-toss-matter') {
-    const [allTosses, allGames, teams] = await Promise.all([
-      fetchAllTossesLite(),
-      fetchAllGamesLite(),
-      fetchTeams(),
+    const [allTosses, { games: allGames }] = await Promise.all([
+      tossesOldestFirst(),
+      fetchAllData(),
     ]);
-    void teams; // fetched for cache warming; not directly used here
     const firstSeason = deriveFirstSeason(allTosses);
     const correlation = computeCorrelation(allTosses, allGames);
 
@@ -179,7 +178,7 @@ export default async function ArticlePage({
   // ── Article 3: Streak Leaderboard ─────────────────────────────────────────
   if (slug === 'nfl-coin-toss-streaks') {
     const [allTosses, teams] = await Promise.all([
-      fetchAllTossesLite(),
+      tossesOldestFirst(),
       fetchTeams(),
     ]);
     const firstSeason = deriveFirstSeason(allTosses);
@@ -195,7 +194,7 @@ export default async function ArticlePage({
   // ── Article 4: Season Report ───────────────────────────────────────────────
   if (slug === 'nfl-coin-toss-season-report') {
     const [allTosses, teams] = await Promise.all([
-      fetchAllTossesLite(),
+      tossesOldestFirst(),
       fetchTeams(),
     ]);
     const report = computeSeasonReport(allTosses, teams);
@@ -214,7 +213,7 @@ export default async function ArticlePage({
   // ── Article 5: Defer Strategy ─────────────────────────────────────────────
   if (slug === 'nfl-coin-toss-defer-strategy') {
     const [allTosses, teams] = await Promise.all([
-      fetchAllTossesLite(),
+      tossesOldestFirst(),
       fetchTeams(),
     ]);
     const rankings = computeTeamRankings(allTosses, teams);
@@ -229,11 +228,11 @@ export default async function ArticlePage({
 
   // ── Article 6: Super Bowl History ─────────────────────────────────────────
   if (slug === 'super-bowl-coin-toss-history') {
-    const [postseasonTosses, allGames, teams] = await Promise.all([
-      fetchPostseasonTosses(),
-      fetchAllGamesLite(),
+    const [{ tosses, games: allGames }, teams] = await Promise.all([
+      fetchAllData(),
       fetchTeams(),
     ]);
+    const postseasonTosses = tosses.filter(t => t.game_type === 'Postseason');
     const firstSeason = deriveFirstSeason(postseasonTosses);
     const superBowls = filterSuperBowls(postseasonTosses, allGames, teams);
 

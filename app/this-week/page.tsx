@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { fetchAllTosses, fetchAllGames, fetchTeams } from '@/lib/supabase-server';
+import { fetchAllData, fetchTeams } from '@/lib/supabase-server';
+import { computeThisWeekStats } from '@/lib/thisWeekStats';
 import { SITE_URL } from '@/lib/config';
 import ThisWeekClient from '@/components/thisweek/ThisWeekClient';
 
@@ -21,11 +22,7 @@ export const metadata: Metadata = {
 };
 
 export default async function ThisWeekPage() {
-  const [tosses, games, teams] = await Promise.all([
-    fetchAllTosses(),
-    fetchAllGames(),
-    fetchTeams(),
-  ]);
+  const [{ tosses, games }, teams] = await Promise.all([fetchAllData(), fetchTeams()]);
 
-  return <ThisWeekClient tosses={tosses} games={games} teams={teams} />;
+  return <ThisWeekClient stats={computeThisWeekStats(tosses, games)} teams={teams} />;
 }

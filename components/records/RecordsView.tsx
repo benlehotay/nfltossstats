@@ -8,6 +8,7 @@ import {
 } from 'recharts';
 import { Toss, Game, Team, TeamStat, ClickedGame } from '@/lib/types';
 import { SITE_URL } from '@/lib/config';
+import { CompactDataset, decodeDataset } from '@/lib/tossData';
 import { formatGameDate, calculateAllRecords, calculateTeamStats } from '@/lib/calculations';
 import { formatWeekLabel, formatWeekLabelCompact, gameWinner, isDeferEra } from '@/lib/tossUtils';
 import LazyChart from '@/components/shared/LazyChart';
@@ -16,8 +17,7 @@ import ShareButton from '@/components/shared/ShareButton';
 import Image from 'next/image';
 
 interface RecordsViewProps {
-  tosses: Toss[];
-  games: Game[];
+  data: CompactDataset;
   teams: Team[];
 }
 
@@ -275,8 +275,9 @@ const RecordCard = memo(function RecordCard({
 });
 
 const RecordsView = memo(function RecordsView({
-  tosses, games, teams
+  data, teams
 }: RecordsViewProps) {
+  const { tosses, games } = useMemo(() => decodeDataset(data), [data]);
   const router = useRouter();
   const onTeamClick = (abbr: string) => router.push(`/team/${abbr}`);
 

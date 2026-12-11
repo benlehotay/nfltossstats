@@ -3,16 +3,17 @@
 import { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { calculateTeamStats } from '@/lib/calculations';
-import { Toss, Game, Team, TeamStat } from '@/lib/types';
+import { Toss, Team, TeamStat } from '@/lib/types';
 import AnalyticsView from './AnalyticsView';
+import { CompactDataset, decodeDataset } from '@/lib/tossData';
 
 interface AnalyticsPageClientProps {
-  tosses: Toss[];
-  games: Game[];
+  data: CompactDataset;
   teams: Team[];
 }
 
-export default function AnalyticsPageClient({ tosses, games, teams }: AnalyticsPageClientProps) {
+export default function AnalyticsPageClient({ data, teams }: AnalyticsPageClientProps) {
+  const { tosses, games } = useMemo(() => decodeDataset(data), [data]);
   const router = useRouter();
 
   // Filter state

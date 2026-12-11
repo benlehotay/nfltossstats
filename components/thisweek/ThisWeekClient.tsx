@@ -2,20 +2,19 @@
 
 import { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
-import { Toss, Game, Team } from '@/lib/types';
-import { calculateTeamStats, calculateOpponentStatsForTeam } from '@/lib/calculations';
+import { Team } from '@/lib/types';
+import type { ThisWeekStats } from '@/lib/thisWeekStats';
 import { fetchLiveWeek, LiveMatchup } from '@/lib/espn';
 import Image from 'next/image';
 
 interface ThisWeekClientProps {
-  tosses: Toss[];
-  games: Game[];
+  stats: ThisWeekStats;
   teams: Team[];
 }
 
 const REFRESH_INTERVAL_MS = 60_000;
 
-export default function ThisWeekClient({ tosses, games, teams }: ThisWeekClientProps) {
+export default function ThisWeekClient({ stats, teams }: ThisWeekClientProps) {
   const [matchups, setMatchups] = useState<LiveMatchup[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
@@ -51,46 +50,6 @@ export default function ThisWeekClient({ tosses, games, teams }: ThisWeekClientP
     const map = new Map(teams.map(t => [t.abbreviation, t]));
     return (abbr: string) => map.get(abbr);
   }, [teams]);
-
-  const getGameForToss = useMemo(() => {
-    const map = new Map(games.map(g => [String(g.game_id), g]));
-    return (toss: Toss) => map.get(String(toss.game_id));
-  }, [games]);
-
-  // Explicit, fixed scope for every stat on this page — regular season +
-  // postseason (matches the default filter used on Records/Analytics),
-  // opening tosses only (excludes overtime). Without this, calculateTeamStats
-  // silently includes preseason (it only excludes OT internally) while
-  // calculateOpponentStatsForTeam silently includes OT (it only excludes
-  // preseason... actually excludes nothing by game type) — two different,
-  // undisclosed populations. Filtering once here up front makes both
-  // functions operate on the exact same, statable population.
-  const scopedTosses = useMemo(
-    () => tosses.filter(t => t.game_type !== 'Preseason' && t.toss_type === 'Regular'),
-    [tosses]
-  );
-
-  const teamStats = useMemo(
-    () => calculateTeamStats(scopedTosses, games, getGameForToss),
-    [scopedTosses, games, getGameForToss]
-  );
-  const teamStatsByAbbr = useMemo(
-    () => new Map(teamStats.map(s => [s.abbr, s])),
-    [teamStats]
-  );
-
-  // Head-to-head history for each of this week's matchups (home team's view)
-  const headToHead = useMemo(() => {
-    const byMatchup = new Map<string, ReturnType<typeof calculateOpponentStatsForTeam>[number] | undefined>();
-    for (const m of matchups ?? []) {
-      const key = `${m.homeTeam}|${m.awayTeam}`;
-      if (!byMatchup.has(key)) {
-        byMatchup.set(key, calculateOpponentStatsForTeam(scopedTosses, m.homeTeam, getGameForToss)
-          .find(o => o.abbr === m.awayTeam));
-      }
-    }
-    return byMatchup;
-  }, [matchups, scopedTosses, getGameForToss]);
 
   return (
     <div className="min-h-screen bg-[#0a0e27]">
@@ -128,9 +87,10 @@ export default function ThisWeekClient({ tosses, games, teams }: ThisWeekClientP
           {matchups?.map(m => {
             const homeTeam = getTeamData(m.homeTeam);
             const awayTeam = getTeamData(m.awayTeam);
-            const homeStats = teamStatsByAbbr.get(m.homeTeam);
-            const awayStats = teamStatsByAbbr.get(m.awayTeam);
-            const h2h = headToHead.get(`${m.homeTeam}|${m.awayTeam}`);
+            const homeStats = stats.teams[m.homeTeam];
+            const awayStats = stats.teams[m.awayTeam];
+            const homeH2HWins = stats.pairWins[`${m.homeTeam}|${m.awayTeam}`] ?? 0;
+            const awayH2HWins = stats.pairWins[`${m.awayTeam}|${m.homeTeam}`] ?? 0;
 
             return (
               <div
@@ -153,14 +113,14 @@ export default function ThisWeekClient({ tosses, games, teams }: ThisWeekClientP
                 <div className="space-y-1 pt-3 border-t border-gray-800 text-sm">
                   <TeamTrendLine abbr={m.awayTeam} stats={awayStats} />
                   <TeamTrendLine abbr={m.homeTeam} stats={homeStats} />
-                  {h2h && h2h.totalTosses > 0 && (
+                  {homeH2HWins + awayH2HWins > 0 && (
                     <H2HBar
                       awayAbbr={m.awayTeam}
                       awayTeam={awayTeam}
-                      awayWins={h2h.tossWins}
+                      awayWins={awayH2HWins}
                       homeAbbr={m.homeTeam}
                       homeTeam={homeTeam}
-                      homeWins={h2h.totalTosses - h2h.tossWins}
+                      homeWins={homeH2HWins}
                     />
                   )}
                 </div>

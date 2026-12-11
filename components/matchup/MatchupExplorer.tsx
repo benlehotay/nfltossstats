@@ -2,18 +2,19 @@
 
 import { useState, useMemo, memo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Toss, Game, Team } from '@/lib/types';
+import { Toss, Team } from '@/lib/types';
 import MatchupDetails from './MatchupDetails';
+import { CompactDataset, decodeDataset } from '@/lib/tossData';
 
 interface MatchupExplorerProps {
-  tosses: Toss[];
-  games: Game[];
+  data: CompactDataset;
   teams: Team[];
 }
 
 const MatchupExplorer = memo(function MatchupExplorer({
-  tosses, games, teams
+  data, teams
 }: MatchupExplorerProps) {
+  const { tosses, games } = useMemo(() => decodeDataset(data), [data]);
   const router = useRouter();
   const searchParams = useSearchParams();
 

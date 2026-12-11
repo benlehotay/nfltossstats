@@ -1,16 +1,13 @@
 import { Suspense } from 'react';
-import { fetchAllTosses, fetchAllGames, fetchTeams } from '@/lib/supabase-server';
+import { fetchDataset, fetchTeams } from '@/lib/supabase-server';
 import MatchupExplorer from '@/components/matchup/MatchupExplorer';
 
 // Revalidate cached page once per day, matching the team/article pages.
 export const revalidate = 86400;
 
 export default async function MatchupPage() {
-  const [tosses, games, teams] = await Promise.all([
-    fetchAllTosses(),
-    fetchAllGames(),
-    fetchTeams(),
-  ]);
+  // Full history in compact form (decoded in the browser for interactive filtering)
+  const [data, teams] = await Promise.all([fetchDataset(), fetchTeams()]);
 
   return (
     <div className="min-h-screen bg-[#0a0e27]">
@@ -20,7 +17,7 @@ export default async function MatchupPage() {
             <div className="text-xl text-white">Loading...</div>
           </div>
         }>
-          <MatchupExplorer tosses={tosses} games={games} teams={teams} />
+          <MatchupExplorer data={data} teams={teams} />
         </Suspense>
       </div>
     </div>

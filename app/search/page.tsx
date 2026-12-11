@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
-import { fetchAllTosses, fetchAllGames, fetchTeams } from '@/lib/supabase-server';
+import { fetchDataset, fetchTeams } from '@/lib/supabase-server';
 import SearchPageClient from '@/components/search/SearchPageClient';
 
 // Revalidate cached page once per day, matching the team/article pages.
@@ -13,11 +13,8 @@ export const metadata: Metadata = {
 };
 
 export default async function SearchPage() {
-  const [tosses, games, teams] = await Promise.all([
-    fetchAllTosses(),
-    fetchAllGames(),
-    fetchTeams(),
-  ]);
+  // Full history in compact form (decoded in the browser for interactive filtering)
+  const [data, teams] = await Promise.all([fetchDataset(), fetchTeams()]);
 
   return (
     <Suspense fallback={
@@ -25,7 +22,7 @@ export default async function SearchPage() {
         <div className="text-xl text-white">Loading...</div>
       </div>
     }>
-      <SearchPageClient tosses={tosses} games={games} teams={teams} />
+      <SearchPageClient data={data} teams={teams} />
     </Suspense>
   );
 }
